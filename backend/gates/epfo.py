@@ -11,14 +11,14 @@ from backend.gates.types import GateRequest, GateResult
 
 EPFO_SLA_DAYS = 20
 CITIZEN_CHARTER_URL = (
-    "https://www.epfindia.gov.in/site_docs/PDFs/MiscPDFs/CitizenCharter.pdf"
+    "https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2025/11/CitizenCharter.pdf"
 )
 EPFIGMS_URL = "https://epfigms.gov.in/"
 CPGRAMS_URL = "https://pgportal.gov.in/"
 RTI_URL = "https://rtionline.gov.in/"
 MEMBER_PORTAL = "https://unifiedportal-mem.epfindia.gov.in/memberinterface/"
-FAQ_URL = "https://www.epfindia.gov.in/site_en/FAQ.php"
-FORM19_URL = "https://www.epfindia.gov.in/site_docs/PDFs/Downloads_PDFs/Form19_instructions_Eng.pdf"
+FAQ_URL = "https://www.epfo.gov.in/faq-epfo/"
+FORM19_URL = "https://www.epfo.gov.in/faq-epfo/"
 
 SCHEME = "EPFO-CHARTER"
 

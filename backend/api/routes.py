@@ -397,13 +397,13 @@ async def _retrieve(
     corpus = request.app.state.corpus
     if corpus is None:
         return []
-    case_date = (
-        payload.case_date
-        or payload.claim_filed_date
-        or payload.bank_complaint_date
-        or payload.today
-        or date.today()
-    )
+    # The applicable scheme is the one in force when the escalation is filed
+    # (today / the payload's "today"), not when the underlying claim or bank
+    # complaint was lodged. A bank complaint from June 2026 escalated after
+    # 1 July 2026 falls under RB-IOS 2026, so the earlier bank_complaint_date
+    # must not admit superseded RB-IOS 2021 documents. An explicit case_date
+    # remains a historical override.
+    case_date = payload.case_date or payload.today or date.today()
     query = query_from_gate(summary, gate, payload)
     if not query:
         query = sanitize_retrieval_text(summary) or track

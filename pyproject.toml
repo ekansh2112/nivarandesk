@@ -41,6 +41,9 @@ testpaths = ["backend/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+  "live_scenarios: opt-in live Gemini scenario tests (never run in CI; need RUN_LIVE_GEMINI_SCENARIOS=1 and GEMINI_API_KEY)",
+]
 
 [tool.ruff]
 target-version = "py312"

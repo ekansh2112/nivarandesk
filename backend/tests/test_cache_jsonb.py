@@ -85,7 +85,7 @@ async def test_postgres_cache_roundtrip_raw_json_string() -> None:
                 "content": "claim settled within 20 days",
                 "circular_no": "EPFO-FAQ-CLAIM-SLA",
                 "title": "SLA FAQ",
-                "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+                "source_url": "https://www.epfo.gov.in/faq-epfo/",
                 "effective_from": "2017-01-01",
                 "effective_to": None,
                 "status": "active",

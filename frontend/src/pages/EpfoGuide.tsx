@@ -4,7 +4,7 @@ const CODES = [
   {
     title: "Father / husband name mismatch",
     body: "EPFO FAQ Q.278: if father/husband name in UAN differs from Aadhaar, the claim is likely to be rejected until a Joint Declaration is filed through the employer (or an authorised official for a closed establishment).",
-    href: "https://www.epfindia.gov.in/site_en/FAQ.php",
+    href: "https://www.epfo.gov.in/faq-epfo/",
   },
   {
     title: "Date of Exit missing (Form 13 transfer)",
@@ -14,12 +14,12 @@ const CODES = [
   {
     title: "KYC / UAN not seeded",
     body: "FAQ Q.113 and Q.183: online Form 19, 10C, 31 and Form 13 need an activated UAN with Aadhaar and bank KYC approved by the employer.",
-    href: "https://www.epfindia.gov.in/site_en/FAQ.php",
+    href: "https://www.epfo.gov.in/faq-epfo/",
   },
   {
     title: "Pending beyond 20 days",
     body: "FAQ Q.128 / EPF Scheme: claims complete in all respects are to be settled within 20 days. After that, file EPFiGMS. Penal interest at 12% p.a. may apply for delay without sufficient cause.",
-    href: "https://www.epfindia.gov.in/site_en/FAQ.php",
+    href: "https://www.epfo.gov.in/faq-epfo/",
   },
   {
     title: "EPFiGMS closed without reasons",

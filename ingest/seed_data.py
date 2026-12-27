@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from typing import Any
 
-EPFO_FAQ = "https://www.epfindia.gov.in/site_en/FAQ.php"
-CHARTER = "https://www.epfindia.gov.in/site_docs/PDFs/MiscPDFs/CitizenCharter.pdf"
-FORM19 = "https://www.epfindia.gov.in/site_docs/PDFs/Downloads_PDFs/Form19_instructions_Eng.pdf"
+EPFO_FAQ = "https://www.epfo.gov.in/faq-epfo/"
+CHARTER = "https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2025/11/CitizenCharter.pdf"
+FORM19 = "https://www.epfo.gov.in/faq-epfo/"
 PENSION_MANUAL = "https://pmvbry.epfindia.gov.in/wp-content/uploads/2025/11/Pension_Manual.pdf"
 SOP = "https://pmvbry.epfindia.gov.in/wp-content/uploads/2025/11/PARTB_SOP_AND_STs_1.pdf"
 MEMBER = "https://unifiedportal-mem.epfindia.gov.in/memberinterface/"
