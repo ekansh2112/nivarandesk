@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 
-from backend.budget.gemini import GeminiClient, parse_json_object
+from backend.budget.gemini import GeminiClient, parse_json_object, safe_error_detail
 from backend.gates.types import GateResult
 from backend.privacy.redactor import PII_PLACEHOLDERS, redact
 from backend.rag.assemble import format_context
 from backend.rag.retrieve import RetrievedChunk
 from backend.verify.citations import Citation, VerificationResult, verify_citations
+
+logger = logging.getLogger(__name__)
 
 PACK_SCHEMA = {
     "type": "OBJECT",
@@ -142,7 +145,13 @@ async def generate_pack(
             reserve_out=800 if followup_question else 2_200,
             response_schema=PACK_SCHEMA,
         )
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Gemini call failed: %s: %s (stage=%s)",
+            type(exc).__name__,
+            safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_api_key", None)),
+            "followup" if followup_question else "draft",
+        )
         base.warning = (
             (base.warning or "")
             + " LLM drafting was unavailable; showing the deterministic pack instead."
@@ -188,8 +197,12 @@ async def generate_pack(
                 proposed=proposed if isinstance(proposed, list) else [],
                 draft_body=draft_body,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Gemini call failed: %s: %s (stage=draft_retry)",
+                type(exc).__name__,
+                safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_api_key", None)),
+            )
 
     diagnosis = str(data.get("diagnosis") or base.diagnosis)[:1200]
     checklist = _as_str_list(data.get("evidence_checklist")) or base.evidence_checklist
