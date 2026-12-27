@@ -10,11 +10,55 @@ hard-excluded for August 2026 cases — the superseded-leakage eval gate.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol
 
 from backend.rag.rrf import RRF_K, reciprocal_rank_fusion
+
+# Pull a wider candidate pool so document-aware ranking can surface primary
+# circulars that FTS density (FAQs) would otherwise bury below rank 5.
+CANDIDATE_POOL = 40
+PER_DOCUMENT_CAP = 2
+
+# Hyphen-suffixed companions of a shorter circular_no (RB-IOS-2026-FAQ of
+# RB-IOS-2026). Not a denylist of every FAQ — EPFO-FAQ-CLAIM-SLA is primary.
+_COMPANION_SUFFIXES = frozenset(
+    {"FAQ", "CMS", "INSTRUCTIONS", "CHARTER", "SOP", "GUIDE", "GUIDELINES"}
+)
+_DELAY_QUERY = re.compile(
+    r"\b(pending|unpaid|still|delay|\bsla\b|no reply|not replied|not received|"
+    r"day\s*\d+|\d+\s+days)\b",
+    re.IGNORECASE,
+)
+_DELAY_DOC = re.compile(
+    r"\b(20 days|30 days|settlement timeline|citizen'?s charter|penal interest|"
+    r"not received any reply|maintainable|90 days)\b",
+    re.IGNORECASE,
+)
+_FILE_QUERY = re.compile(
+    r"\b(not filed|has not filed|how to file|who can apply)\b",
+    re.IGNORECASE,
+)
+_FILE_DOC = re.compile(
+    r"\b(who can apply|form 19 for claiming|instructions)\b",
+    re.IGNORECASE,
+)
+_FORM31_QUERY = re.compile(r"\b(form\s*31|form31|68j|illness)\b", re.IGNORECASE)
+_FORM31_DOC = re.compile(r"\b(form 31|para 68j|advance)\b", re.IGNORECASE)
+_EPS_QUERY = re.compile(r"\b(form\s*10c|form10c|\beps\b|pension)\b", re.IGNORECASE)
+_EPS_DOC = re.compile(r"\b(form 10c|pension scheme|eps,?\s*1995)\b", re.IGNORECASE)
+_KYC_QUERY = re.compile(r"\b(kyc|not seeded|not approved)\b", re.IGNORECASE)
+_KYC_DOC = re.compile(r"\b(kyc|seeded|aadhaar)\b", re.IGNORECASE)
+_ESC_QUERY = re.compile(r"\b(cpgrams|rti|copy-paste|unsatisfactory)\b", re.IGNORECASE)
+_ESC_DOC = re.compile(r"\b(cpgrams|rti|epfigms)\b", re.IGNORECASE)
+_HFC_QUERY = re.compile(r"\b(housing-?finance|\bhfc\b)\b", re.IGNORECASE)
+_HFC_DOC = re.compile(
+    r"\b(excluding housing finance|housing finance companies are not covered)\b",
+    re.IGNORECASE,
+)
+_TERM_RE = re.compile(r"[a-z0-9]+")
 
 HYBRID_SQL = """
 WITH params AS (
@@ -28,7 +72,10 @@ filtered AS (
   SELECT c.id, c.document_id, c.parent_chunk_id, c.section_ref, c.page_no,
          c.content, c.embedding, c.fts,
          d.circular_no, d.title, d.source_url, d.effective_from, d.effective_to,
-         d.status, d.regulator
+         d.status, d.regulator,
+         setweight(to_tsvector('english', coalesce(d.title, '')), 'A') ||
+         setweight(to_tsvector('english', replace(coalesce(d.circular_no, ''), '-', ' ')), 'A') ||
+         c.fts AS lex_fts
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
    WHERE d.regulator = (SELECT regulator FROM params)
@@ -47,12 +94,12 @@ vec AS (
 lex AS (
   SELECT id,
          row_number() OVER (
-           ORDER BY ts_rank_cd(fts, (SELECT qts FROM params)) DESC
+           ORDER BY ts_rank_cd(lex_fts, (SELECT qts FROM params)) DESC
          ) AS rank
     FROM filtered
    WHERE (SELECT qts FROM params) IS NOT NULL
-     AND fts @@ (SELECT qts FROM params)
-   ORDER BY ts_rank_cd(fts, (SELECT qts FROM params)) DESC
+     AND lex_fts @@ (SELECT qts FROM params)
+   ORDER BY ts_rank_cd(lex_fts, (SELECT qts FROM params)) DESC
    LIMIT 30
 ),
 fused AS (
@@ -68,7 +115,7 @@ SELECT c.id, c.document_id, c.parent_chunk_id, c.section_ref, c.page_no, c.conte
   JOIN chunks c ON c.id = f.id
   JOIN documents d ON d.id = c.document_id
  ORDER BY f.rrf DESC
- LIMIT 15
+ LIMIT 40
 """
 
 
@@ -144,11 +191,13 @@ class InMemoryCorpus:
         if not children:
             children = pool
         q = query.lower()
-        terms = [t for t in q.replace("/", " ").split() if len(t) > 2]
+        terms = [t for t in q.replace("/", " ").replace("-", " ").split() if len(t) > 2]
 
         def lex_score(c: RetrievedChunk) -> float:
-            blob = f"{c.section_ref or ''} {c.circular_no} {c.content}".lower()
-            return float(sum(blob.count(t) for t in terms))
+            # Title + circular_no weighted like FTS 'A'; body like 'B'.
+            head = f"{c.section_ref or ''} {c.circular_no} {c.title}".lower()
+            body = c.content.lower()
+            return float(sum(3 * head.count(t) + body.count(t) for t in terms))
 
         lex_ranked = sorted(children, key=lex_score, reverse=True)
         # Vector: if embeddings missing, fall back to lexical order (deterministic).
@@ -159,12 +208,12 @@ class InMemoryCorpus:
         )
         by_id = {c.id: c for c in children}
         out: list[RetrievedChunk] = []
-        for cid, score in fused[:k]:
+        for cid, score in fused[: max(k, CANDIDATE_POOL)]:
             chunk = by_id[cid]
             chunk.score = score
             chunk.header = chunk.contextual_header()
             out.append(chunk)
-        return out
+        return apply_document_ranking(out, query, k=k)
 
     async def get_chunks(self, ids: list[str]) -> list[RetrievedChunk]:
         by_id = {c.id: c for c in self.chunks}
@@ -200,7 +249,7 @@ class PostgresCorpus:
                     pass
                 rows = await conn.fetch(HYBRID_SQL, vec_literal, query, regulator, case_date)
         out: list[RetrievedChunk] = []
-        for row in rows[:k]:
+        for row in rows:
             chunk = RetrievedChunk(
                 id=str(row["id"]),
                 document_id=str(row["document_id"]),
@@ -219,7 +268,7 @@ class PostgresCorpus:
             )
             chunk.header = chunk.contextual_header()
             out.append(chunk)
-        return out
+        return apply_document_ranking(out, query, k=k)
 
     async def get_chunks(self, ids: list[str]) -> list[RetrievedChunk]:
         if not ids:
@@ -269,3 +318,95 @@ async def hybrid_retrieve(
     return await corpus.hybrid_search(
         query=query, embedding=embedding, regulator=regulator, case_date=case_date, k=k
     )
+
+
+def _companion_parent(circular_no: str) -> str | None:
+    head, sep, tail = circular_no.rpartition("-")
+    if not sep or tail.upper() not in _COMPANION_SUFFIXES:
+        return None
+    return head
+
+
+def _title_overlap(chunk: RetrievedChunk, query: str) -> float:
+    terms = [t for t in _TERM_RE.findall(query.lower()) if len(t) > 2]
+    if not terms:
+        return 0.0
+    blob = f"{chunk.title} {chunk.circular_no} {chunk.section_ref or ''}".lower()
+    return 0.004 * sum(1 for t in terms if t in blob)
+
+
+def _intent_adjust(chunk: RetrievedChunk, query: str) -> float:
+    blob = f"{chunk.title} {chunk.section_ref or ''} {chunk.content}"
+    boost = 0.0
+    if _DELAY_QUERY.search(query) and _DELAY_DOC.search(blob):
+        boost += 0.015
+    if _FILE_QUERY.search(query) and _FILE_DOC.search(blob):
+        boost += 0.015
+    if _FORM31_QUERY.search(query) and _FORM31_DOC.search(blob):
+        boost += 0.02
+    if _EPS_QUERY.search(query) and _EPS_DOC.search(blob):
+        boost += 0.02
+    if _KYC_QUERY.search(query) and _KYC_DOC.search(blob):
+        boost += 0.012
+    if _ESC_QUERY.search(query) and _ESC_DOC.search(blob):
+        boost += 0.02
+    if _HFC_QUERY.search(query) and _HFC_DOC.search(blob):
+        boost += 0.025
+    return boost
+
+
+def _authority_adjust(circular_no: str, peers: set[str]) -> float:
+    """Prefer a primary circular over a hyphen-suffixed companion when both hit.
+
+    RB-IOS-2026 outranks RB-IOS-2026-FAQ on near-ties. EPFO-FAQ-CLAIM-SLA is not
+    a companion of another retrieved circular, so it is not penalised.
+    """
+    parent = _companion_parent(circular_no)
+    if parent is not None:
+        return -0.012 if parent in peers else -0.004
+    if any(_companion_parent(other) == circular_no for other in peers if other != circular_no):
+        return 0.012
+    return 0.0
+
+
+def apply_document_ranking(
+    chunks: list[RetrievedChunk],
+    query: str,
+    *,
+    k: int = 15,
+) -> list[RetrievedChunk]:
+    """Rerank RRF candidates: query-aware title/intent boosts, primary-over-companion,
+    and a per-document cap so FAQ chunks cannot occupy the entire top-k.
+    """
+    if not chunks:
+        return []
+    peers = {c.circular_no for c in chunks}
+    scored: list[tuple[float, int, RetrievedChunk]] = []
+    for idx, chunk in enumerate(chunks):
+        score = (
+            chunk.score
+            + _authority_adjust(chunk.circular_no, peers)
+            + _intent_adjust(chunk, query)
+            + _title_overlap(chunk, query)
+        )
+        scored.append((score, idx, chunk))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+
+    out: list[RetrievedChunk] = []
+    overflow: list[RetrievedChunk] = []
+    seen: dict[str, int] = {}
+    for score, _, chunk in scored:
+        chunk.score = score
+        n = seen.get(chunk.circular_no, 0)
+        if n >= PER_DOCUMENT_CAP:
+            overflow.append(chunk)
+            continue
+        seen[chunk.circular_no] = n + 1
+        out.append(chunk)
+        if len(out) >= k:
+            break
+    for chunk in overflow:
+        if len(out) >= k:
+            break
+        out.append(chunk)
+    return out[:k]
