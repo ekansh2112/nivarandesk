@@ -1,0 +1,18 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-SOP-INSPECTION-PARTB",
+  "title": "Standard Operating Procedure for Inspection of Establishments (Part B) — Date of Exit",
+  "source_url": "https://pmvbry.epfindia.gov.in/wp-content/uploads/2025/11/PARTB_SOP_AND_STs_1.pdf",
+  "effective_from": "2024-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Para 36(2)(b) EPF Scheme 1952 — Date of Exit",
+      "page_no": 1,
+      "content": "In case of closure of the establishment, date of exit of employees shall be marked by employer in the portal in accordance with para 36(2)(b) of the EPF Scheme 1952. Thereafter, a confirmation would be issued using a system-based mechanism about his exit date. Missing Date of Exit (DoE) is a frequent cause of online transfer (Form 13) and final settlement rejection; members of closed establishments may request the field office to mark DoE with attestation by an authorised official (FAQ Q.275–276)."
+    }
+  ]
+}

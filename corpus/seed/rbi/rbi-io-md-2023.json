@@ -1,0 +1,18 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RBI-IO-MD-2023",
+  "title": "Master Direction – Reserve Bank of India (Internal Ombudsman for Regulated Entities) Directions, 2023",
+  "source_url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12578",
+  "effective_from": "2023-12-29",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Internal Ombudsman — escalation inside the RE",
+      "page_no": 1,
+      "content": "The Internal Ombudsman (IO) mechanism requires a Regulated Entity to escalate to its Internal Ombudsman any complaint that the RE proposes to reject or not fully redress, before communicating the final decision to the customer. The IO is an independent apex of the RE's grievance redress, not the RBI Ombudsman. A customer who is still aggrieved after the RE's final decision (which should reflect the IO's decision where applicable) may file under RB-IOS 2026 on the CMS portal after the 30-day / reply condition in Clause 10(1)(f) is met. This Master Direction replaced earlier Internal Ombudsman instructions for banks and selected NBFCs."
+    }
+  ]
+}

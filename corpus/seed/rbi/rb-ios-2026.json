@@ -1,0 +1,48 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2026",
+  "title": "Reserve Bank – Integrated Ombudsman Scheme, 2026 (SCHEME16012026_A)",
+  "source_url": "https://rbidocs.rbi.org.in/rdocs/content/pdfs/SCHEME16012026_A.pdf",
+  "effective_from": "2026-07-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": "RB-IOS-2021",
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Clause 1 — Short Title, Commencement",
+      "page_no": 1,
+      "content": "The Scheme shall be called the Reserve Bank– Integrated Ombudsman Scheme (RB-IOS), 2026. It aims to provide a cost-effective, expeditious, non-adversarial alternate grievance redress mechanism for the resolution of complaints against Regulated Entities covered under the Scheme. It shall come into force with effect from July 1, 2026. The Scheme shall apply to services provided by commercial banks, specified co-operative banks, specified NBFCs, non-bank Prepaid Payment Instrument issuers and Credit Information Companies. Housing Finance Companies are not covered."
+    },
+    {
+      "section_ref": "Clause 6 — Centralised Receipt and Processing Centre",
+      "page_no": 4,
+      "content": "The Reserve Bank shall establish the Centralised Receipt and Processing Centre at one or more places to receive the complaints filed under the Scheme and process them. The complaints under the Scheme made online shall be registered on the portal (https://cms.rbi.org.in). Complaints received through e-mail (crpc@rbi.org.in) and physical form shall be addressed to the Centralised Receipt and Processing Centre of the Reserve Bank, Central Vista, Sector 17, Chandigarh - 160017."
+    },
+    {
+      "section_ref": "Clause 10(1) — Grounds for maintainability",
+      "page_no": 7,
+      "content": "A complaint under the Scheme shall be maintainable only if: (e) the Complainant had first made a complaint in writing or through any other mode to the Regulated Entity concerned, where proof of having made a complaint can be produced, before making a complaint under the Scheme; and (f) the Complainant has not received any reply within 30 days or within the time specified by the Reserve Bank, National Payments Corporation of India, or under Card Network guidelines, if any, whichever is higher after the Regulated Entity received the complaint; or the Complainant is not satisfied with the reply / resolution provided by the Regulated Entity; and (g) the complaint is made to the RBI Ombudsman within 90 days from the date on which the timeline specified in sub-clause (1)(f) expires or the date of the last communication from the concerned Regulated Entity, whichever is later; and (l) the complaint to the Regulated Entity was made before the expiry of the period of limitation prescribed under the Limitation Act, 1963, for such claims."
+    },
+    {
+      "section_ref": "Clause 11 — Procedure for Filing a Complaint",
+      "page_no": 8,
+      "content": "The complaint may be lodged online through the portal https://cms.rbi.org.in. The complaint may also be submitted through e-mail or physical mode to the Centralised Receipt and Processing Centre as notified by the Reserve Bank. There is no charge or fee for filing or resolving complaints under RB-IOS, 2026."
+    },
+    {
+      "section_ref": "Clause 14 — Resolution of Complaints (summary nature)",
+      "page_no": 10,
+      "content": "As the intent of the Scheme is to provide a cost-effective and expeditious grievance redress, the proceedings under the Scheme shall be summary in nature and shall not be bound by any rules of evidence. The Regulated Entity shall, on receipt of the complaint, file its written response to the averments in the complaint enclosing therewith copies of the documents relied upon, within 15 days before the Office of the RBI Ombudsman. In case the Regulated Entity omits or fails to file its written response within the time, the RBI Ombudsman may proceed ex-parte and issue an Award."
+    },
+    {
+      "section_ref": "Clause 14(8) — Closure grounds",
+      "page_no": 12,
+      "content": "Subject to the provisions of Clause 8(5), the complaint shall be closed by the RBI Ombudsman / RBI Deputy Ombudsman when: (a) all aspects of the complaint have been fully settled by the Regulated Entity upon their intervention; or (b) the Complainant has agreed in writing or otherwise that the manner and the extent of resolution of the grievance is satisfactory; or (c) the Complainant has withdrawn the complaint voluntarily; or (d) the Complainant has objected, in part or full, to the resolution provided, but the RBI Ombudsman is of the opinion that the objections do not have sufficient merit; or (e) the Regulated Entity has addressed certain issues raised in the complaint, and the remaining issues, in the opinion of the RBI Ombudsman, either fall outside the purview of the Scheme, or do not involve any deficiency in service, or do not merit further consideration."
+    },
+    {
+      "section_ref": "Clause 8(3) — Compensation limits",
+      "page_no": 5,
+      "content": "There is no limit on the amount in a dispute that can be brought before the RBI Ombudsman. However, for any consequential loss suffered by the Complainant, the RBI Ombudsman shall have the power to provide a compensation up to ₹30 lakh. In addition, the RBI Ombudsman shall also have the power to provide a compensation up to ₹3 lakh for the loss of the Complainant's time, expenses incurred, harassment/mental anguish suffered, etc."
+    }
+  ]
+}

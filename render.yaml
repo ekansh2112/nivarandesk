@@ -1,0 +1,37 @@
+# NivaranDesk backend on Render Free Tier (512 MB RAM, 1 Uvicorn worker).
+# Frontend is hosted separately on Cloudflare Pages.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: nivarandesk-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: GEMINI_EMBEDDING_DIM
+        value: "768"
+      - key: MONTHLY_BUDGET_INR
+        value: "750"
+      - key: DEVICE_PACK_LIMIT
+        value: "3"
+      - key: IP_PACK_LIMIT
+        value: "9"
+      - key: FOLLOWUPS_PER_PACK
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CREDIT_SALT
+        generateValue: true

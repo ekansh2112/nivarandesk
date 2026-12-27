@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Ingest artefacts (never commit OCR dumps or raw PII)
+ingest/.cache/
+corpus/.download/
+*.pdf
+!corpus/rbi/.gitkeep
+!corpus/epfo/.gitkeep
+
+# Secrets
+*.pem
+credentials.json
+service-account*.json

@@ -1,0 +1,18 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2026-CMS",
+  "title": "Complaint Management System (CMS) portal — lodging and tracking",
+  "source_url": "https://cms.rbi.org.in",
+  "effective_from": "2026-07-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "CMS portal",
+      "page_no": 1,
+      "content": "The Complaint Management System portal at https://cms.rbi.org.in is the online channel for lodging complaints under RB-IOS, 2026 (Clause 11(1)). After successful registration, the complainant is provided a complaint number. The status of the complaint can be tracked through the CMS portal using the complaint number and mobile number. A complainant may voluntarily withdraw a complaint at any stage via Track a complaint. There is no fee. Contact Center IVRS 14448 is available 24x7 for status guidance but complaints cannot be filed through the Contact Center (FAQ Q.10–11)."
+    }
+  ]
+}

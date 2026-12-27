@@ -1,0 +1,33 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-FAQ-JOINT-DECLARATION",
+  "title": "EPFO FAQ — Joint Declaration, KYC, father's name mismatch, closed establishments",
+  "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+  "effective_from": "2017-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ Q.259",
+      "page_no": 1,
+      "content": "My name/DoB is wrong in PF records. What can I do? Ans: Submit Joint Declaration through employer along with Aadhaar details. The Standard Operating Procedure for Processing Joint Declarations for Member Profile updation (Version 3) dated 31.07.2024, as amended from time to time, lists the prescribed documents (Table-B of Annexure-I)."
+    },
+    {
+      "section_ref": "FAQ Q.278",
+      "page_no": 1,
+      "content": "If my father/husband name is incorrect in UAN, but correct in Aadhaar, PAN and Bank Account, which are all seeded, and my name, DoB, gender are also correct, can I file online claim and will it be settled or rejected? Ans: Get the data in UAN corrected through joint declaration through the employer. The claim is likely to be rejected in case of mismatch."
+    },
+    {
+      "section_ref": "FAQ Q.275–Q.276",
+      "page_no": 1,
+      "content": "My establishment has closed long back, and I am not able to contact my employer, and there is no Authorized Signatory anymore. Who will seed/approve my KYC or attest my joint declaration for correction of demographic details like my name, father/husband name, DoB, Gender and employment details like Date of Joining, Date of Exit? Ans: In respect of closed establishment, where the employee finds it difficult to get the attestation of the employer, the member can update the KYC by submitting a request to concerned field office duly attested by one of the authorized officials. The complete list of authorized officials is as prescribed in para 10.18 of the MAP Vol. II."
+    },
+    {
+      "section_ref": "FAQ Q.263",
+      "page_no": 1,
+      "content": "While submitting online claim, I get an Aadhaar authentication error — Pi (basic) attributes of demographic data did not match. What can I do? Ans: Update data as per Aadhaar in the PF records. The error is displayed when the data of UAN and Aadhaar does not match."
+    }
+  ]
+}

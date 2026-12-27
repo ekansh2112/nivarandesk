@@ -1,0 +1,23 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-PENSION-MANUAL-2024",
+  "title": "Manual of Accounting Procedure — EPS, 1995 (Pension Manual, 02.12.2024)",
+  "source_url": "https://pmvbry.epfindia.gov.in/wp-content/uploads/2025/11/Pension_Manual.pdf",
+  "effective_from": "2024-12-02",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Para 4.1.3 Claim Forms",
+      "page_no": 40,
+      "content": "The Benefits under the Employees' Pension Scheme, 1995 shall be authorized on the basis of Online Claim Forms submitted by the Members / Family Members through the Unified Member Portal or by the Composite Claim form or through the Umang App. Form 10C (Withdrawal benefit), Form 10C (Scheme Certificate), Form-10D (Pension) are forms to be filled by members or beneficiary depending upon the circumstances. Essential Conditions for all claims submission: Valid UAN seeded with Aadhaar should be available. If member does not have valid UAN, UAN should be generated BASED ON JOINT DECLARATION SUBMITTED BY MEMBER and Aadhaar seeded against the UAN. Only if UAN is validated and seeded with Aadhaar, member can file KYC and E Nomination. Form 10C for withdrawal benefit requires contributory service less than 10 years (less than 120 months)."
+    },
+    {
+      "section_ref": "Para 12.3.4 Citizens' Charter service standards",
+      "page_no": 161,
+      "content": "While the norms of service specified in the Scheme provide for the mandatory timeline for settlement of claims complete in all respects, EPFO always strives to provide services to members as per the Citizens' Charter as its goal. Service Standards: EDLI Insurance (Form 5-IF) — Scheme 20 Days / Charter 3 Working Days. Pension monthly (Form 10D) — Scheme 20 Days / Charter 7 Working Days. Pension Withdrawal Benefit / Scheme Certificate (Form 10C) — Scheme 20 Days / Charter 7 Working Days."
+    }
+  ]
+}
