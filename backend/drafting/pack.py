@@ -140,9 +140,11 @@ async def generate_pack(
             endpoint="followup" if followup_question else "draft",
             system=SYSTEM,
             user=user,
-            max_output_tokens=800 if followup_question else 2200,
+            # Follow-ups return the full structured pack too; 800 tokens truncated the
+            # JSON (finishReason MAX_TOKENS) and silently fell back to the template.
+            max_output_tokens=2200,
             reserve_in=4_000 if followup_question else 6_000,
-            reserve_out=800 if followup_question else 2_200,
+            reserve_out=2_200,
             response_schema=PACK_SCHEMA,
         )
     except Exception as exc:
@@ -159,6 +161,40 @@ async def generate_pack(
         return base
 
     data = parse_json_object(result.text)
+    if not str(data.get("draft_body") or "").strip():
+        # Unusable model output (e.g. truncated JSON). Retry once with a larger cap
+        # instead of presenting the deterministic template as an LLM draft.
+        finish = ((result.raw.get("candidates") or [{}])[0]).get("finishReason")
+        logger.warning(
+            "Gemini output unusable: no draft_body (stage=%s finish=%s output_tokens=%d); retrying",
+            "followup" if followup_question else "draft",
+            finish,
+            result.output_tokens,
+        )
+        try:
+            result = await gemini.generate(
+                endpoint="followup_retry" if followup_question else "draft_retry",
+                system=SYSTEM,
+                user=user,
+                max_output_tokens=3200,
+                reserve_in=6_000,
+                reserve_out=3_200,
+                response_schema=PACK_SCHEMA,
+            )
+            data = parse_json_object(result.text)
+        except Exception as exc:
+            logger.warning(
+                "Gemini call failed: %s: %s (stage=unusable_retry)",
+                type(exc).__name__,
+                safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_api_key", None)),
+            )
+            data = {}
+        if not str(data.get("draft_body") or "").strip():
+            base.warning = (
+                (base.warning or "")
+                + " LLM drafting returned an unusable response; showing the deterministic pack instead."
+            ).strip()
+            return base
     proposed = data.get("citations") or []
     draft_body = str(data.get("draft_body") or base.draft_body)
     # Force user-facing placeholders even if the model leaked a pattern.

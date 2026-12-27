@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -14,6 +15,11 @@ from backend.budget.ledger import BudgetExceeded, BudgetStore
 from backend.config import Settings
 
 logger = logging.getLogger(__name__)
+
+# Transient upstream failures worth retrying (Gemini 503 'high demand', 429, gateway errors).
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = (1.0, 2.5)
 
 _KEY_QS = re.compile(r"([?&](?:key|api_key|access_token)=)[^&\s'\"\]]+", re.I)
 
@@ -79,6 +85,38 @@ class GeminiClient:
     def enabled(self) -> bool:
         return bool(self.settings.gemini_api_key)
 
+    async def _post_with_retry(
+        self, http: httpx.AsyncClient, url: str, payload: dict[str, Any], endpoint: str
+    ) -> httpx.Response:
+        """POST to Gemini, retrying transient 429/5xx and network errors with short backoff."""
+        headers = {"x-goog-api-key": self.settings.gemini_api_key}
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                resp = await http.post(url, headers=headers, json=payload)
+            except httpx.TransportError as exc:
+                if attempt >= MAX_ATTEMPTS:
+                    raise
+                logger.warning(
+                    "Gemini transient network error: %s: %s (endpoint=%s attempt=%d/%d)",
+                    type(exc).__name__,
+                    safe_error_detail(exc, self.settings.gemini_api_key),
+                    endpoint,
+                    attempt,
+                    MAX_ATTEMPTS,
+                )
+            else:
+                if resp.status_code not in RETRYABLE_STATUS or attempt >= MAX_ATTEMPTS:
+                    return resp
+                logger.warning(
+                    "Gemini transient HTTP %d (endpoint=%s attempt=%d/%d); retrying",
+                    resp.status_code,
+                    endpoint,
+                    attempt,
+                    MAX_ATTEMPTS,
+                )
+            await asyncio.sleep(RETRY_BACKOFF_SECONDS[min(attempt - 1, len(RETRY_BACKOFF_SECONDS) - 1)])
+        raise RuntimeError("unreachable")
+
     async def generate(
         self,
         *,
@@ -118,9 +156,7 @@ class GeminiClient:
         try:
             # Header auth keeps the API key out of the request URL (and out of any
             # URL that httpx or proxies might include in error messages).
-            resp = await http.post(
-                url, headers={"x-goog-api-key": self.settings.gemini_api_key}, json=payload
-            )
+            resp = await self._post_with_retry(http, url, payload, endpoint)
             resp.raise_for_status()
             body = resp.json()
             text = _first_text(body)
