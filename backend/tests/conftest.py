@@ -8,6 +8,9 @@ from fastapi.testclient import TestClient
 # Force offline settings before the app is imported.
 os.environ.setdefault("CREDIT_SALT", "test-salt")
 os.environ.pop("DATABASE_URL", None)
+# Remember whether a Gemini key was supplied, then remove it so offline tests can
+# never call Gemini. Opt-in live scenario tests read this flag (never the key).
+os.environ["NIVARANDESK_GEMINI_KEY_SUPPLIED"] = "1" if os.environ.get("GEMINI_API_KEY") else "0"
 os.environ.pop("GEMINI_API_KEY", None)
 
 

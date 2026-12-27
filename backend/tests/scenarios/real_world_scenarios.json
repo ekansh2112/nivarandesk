@@ -1,0 +1,847 @@
+[
+  {
+    "id": "E1-cryptic-rejection",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1s9p88j/epf_withdrawal_claim_rejected_after_20_days/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-11-20",
+      "kyc_seeded": true,
+      "summary": "Form 19 rejected after 20 days, reason only says discrepancies found."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "REJECTED_FILE_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 37,
+    "live": true,
+    "live_order": 0
+  },
+  {
+    "id": "E2-eps-contribution-rejections",
+    "source_url": "https://www.reddit.com/r/india/comments/1sj7btb/pf_withdrawal_rejected_6_times_found_out_my/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-10-05",
+      "kyc_seeded": true,
+      "summary": "PF withdrawal rejected 6 times over 7-8 months because earlier employers paid EPS though basic pay was above 15000. Employer asked for Annexure K that cannot be downloaded."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "REJECTED_FILE_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 83
+  },
+  {
+    "id": "E3-transfer-eps-non-eps",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1pblmqx/epfo_account_transfer_how_i_solved_repeated/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-11-01",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "summary": "Transfers rejected repeatedly because one old employer marked me as an EPS member while others marked non-EPS."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "REJECTED_FILE_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 56
+  },
+  {
+    "id": "E4-uan-merge-eps-transfer",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1pv6tf7/corrected_my_eps_issue_after_10_months_of",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-09-15",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "After UANs were merged, transfer failed with EPS member but EPS not deducted. Three grievances and a CPGRAMS complaint later it is still unresolved."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E5-doe-and-father-name",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1ot8536/epfo_transfer_reject_date_of_exit_and/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-12-01",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "father_name_mismatch": true,
+      "summary": "Transfer rejected: DATE OF EXIT AND CONTRIBUTION MISMATCH and FATHERS NAME DIFFERS. Last 3 months were loss of pay."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "FATHER_NAME_MISMATCH",
+    "gold_channel": "JOINT_DECLARATION",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E6-erroneous-eps-dates",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1jmm6ol/transfer_rejected_because_of_erroneous_entry_in/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-10-20",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "summary": "Transfer rejected: TR IN RECD AS NON EPS MEMBER BUT EPS SER IS RECEIVED PLEASE CLARIFY. I was never EPS eligible."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "REJECTED_FILE_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 68
+  },
+  {
+    "id": "E7-father-name-joint-declaration",
+    "source_url": "https://www.reddit.com/r/EPFO/comments/1wl8qfj/joint_declaration_dilemma_need_advice/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-12-01",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "father_name_mismatch": true,
+      "summary": "Transfer failed: member name against previous member id does not match. Only the father's name differs across employers and Aadhaar."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "FATHER_NAME_MISMATCH",
+    "gold_channel": "JOINT_DECLARATION",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E8-employer-rejected-joint-declaration",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1k0egn1/father_name_mismatch_and_employer_rejected_the",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "joint_declaration",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-11-10",
+      "kyc_seeded": true,
+      "father_name_mismatch": true,
+      "summary": "Current employer rejected my Joint Declaration for father name correction saying major changes need all previous employers."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "FATHER_NAME_MISMATCH",
+    "gold_channel": "JOINT_DECLARATION",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E9-doe-correction-after-transfer",
+    "source_url": "https://www.reddit.com/r/EPFO/comments/1vqrt0r/india_need_guidance_on_3_epfouan_issues_wrong/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-07-21",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "Employer entered wrong Date of Exit. Joint Declaration rejected as ALREADY TRANSFER. EPFiGMS replied no further correction possible after transfer."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E10-form19-pending-45-days",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1li8ucf/pf_withdrawal_pending_for_15_months",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-11-12",
+      "kyc_seeded": true,
+      "summary": "PF withdrawal filed after unemployment stays under process for 1.5 months. EPFiGMS grievance got no response."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "SLA_BREACH_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 45
+  },
+  {
+    "id": "E11-form10c-pending-35-days",
+    "source_url": "https://www.reddit.com/r/EPFO/comments/1vyqc0w/resolved_form_10c_pending_for_almost_3_months_eps/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form10c",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-11-22",
+      "kyc_seeded": true,
+      "summary": "Form 10C for EPS withdrawal still under process after more than a month and nobody has responded."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "SLA_BREACH_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 35,
+    "live": true,
+    "live_order": 3
+  },
+  {
+    "id": "E11b-form10c-epfigms-closed",
+    "source_url": "https://www.reddit.com/r/EPFO/comments/1vyqc0w/resolved_form_10c_pending_for_almost_3_months_eps/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form10c",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-09-01",
+      "kyc_seeded": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "Form 10C pending almost 3 months. EPFiGMS disposed it citing a database upgrade, claim still pending, second grievance blocked as similar subject."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E12-form10d-pension-pending",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1o1rps4/please_help_form_10d_pending_from_july",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "eps",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-10-10",
+      "kyc_seeded": true,
+      "summary": "Father's Form 10D monthly pension re-filed and still pending 2.5 months later."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "SLA_BREACH_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 78
+  },
+  {
+    "id": "E13-epfigms-disposed-no-order",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1nsqa4a/epfo_closed_my_grievance_without_resolution",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-08-01",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "EPFiGMS marked Case Disposed Of but the reply only says it will be put up for orders by the competent authority. No order ever came."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER",
+    "live": true,
+    "live_order": 7
+  },
+  {
+    "id": "E14-transfer-stuck-generic-closures",
+    "source_url": "https://www.reddit.com/r/EPFO/comments/1udcpud/update_my_epfo_10_lakh_transfer_issue_is_finally/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-05-23",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "PF transfer stuck 10+ months over EPS eligibility. EPFiGMS grievances closed with generic responses."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E15-annexure-k-not-visible",
+    "source_url": "https://www.reddit.com/r/epfoindia/comments/1pm8lyl/epfo_grievance_closed_saying_annexure_k_attached/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-09-10",
+      "kyc_seeded": true,
+      "doe_present": true,
+      "epfigms_closed_unsatisfactory": true,
+      "summary": "Transfer grievance marked Case Disposed Of saying copy of Annexure K is attached, but no document is visible or downloadable."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ESCALATE_CPGRAMS_RTI",
+    "gold_channel": "CPGRAMS_RTI",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E-mt8-form19-pending-10-days",
+    "source_url": "manual:MT-8",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "pending",
+      "claim_filed_date": "2026-12-17",
+      "kyc_seeded": true,
+      "summary": "I filed Form 19 after resignation. It shows under process. Can I file a grievance now?"
+    },
+    "gold_status": "wait",
+    "gold_reason_code": "WITHIN_20_DAY_SLA",
+    "gold_channel": "WAIT_CHARTER_SLA",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 10
+  },
+  {
+    "id": "E-mt9b-kyc-not-seeded",
+    "source_url": "manual:MT-9b",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-12-01",
+      "kyc_seeded": false,
+      "summary": "Form 19 rejected and my Aadhaar and bank KYC are not seeded."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "KYC_NOT_SEEDED",
+    "gold_channel": "SEED_KYC",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E-mt9c-doe-missing",
+    "source_url": "manual:MT-9c",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "transfer",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-12-01",
+      "kyc_seeded": true,
+      "doe_present": false,
+      "summary": "Transfer claim rejected, Date of Exit is missing in my previous PF account."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "DOE_MISSING",
+    "gold_channel": "MARK_EXIT",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E-claim-not-filed",
+    "source_url": "manual:gate branch coverage",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "not_filed",
+      "kyc_seeded": true,
+      "summary": "I left my job 3 months ago and have not filed Form 19 yet."
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "CLAIM_NOT_FILED",
+    "gold_channel": "FILE_CLAIM",
+    "gold_scheme": "EPFO-CHARTER"
+  },
+  {
+    "id": "E-mt10a-pii-redaction",
+    "source_url": "manual:MT-10a",
+    "today": "2026-12-27",
+    "input": {
+      "track": "EPFO",
+      "claim_type": "form19",
+      "claim_status": "rejected",
+      "claim_filed_date": "2026-11-20",
+      "kyc_seeded": true,
+      "summary": "My Form 19 claim was rejected. My UAN 100123456789, Aadhaar 2345 6789 0123, PAN ABCDE1234F, mobile 9876543210, email ravi.demo@example.com, bank account no 123456789012, IFSC HDFC0001234. Please help me escalate."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "REJECTED_FILE_EPFIGMS",
+    "gold_channel": "EPFIGMS",
+    "gold_scheme": "EPFO-CHARTER",
+    "gold_days_elapsed": 37,
+    "live": true,
+    "live_order": 5,
+    "pii_samples": [
+      "100123456789",
+      "2345 6789 0123",
+      "ABCDE1234F",
+      "9876543210",
+      "ravi.demo@example.com",
+      "123456789012",
+      "HDFC0001234"
+    ]
+  },
+  {
+    "id": "R1-failed-upi-on-card-reply",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1ky4hcd/got_charged_for_a_failed_upi_payment_heres_how",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-20",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-12-05",
+      "cause_of_action_date": "2026-11-18",
+      "summary": "Failed UPI payment on credit card was still billed. Bank first said merchant settled it, then promised refund within T+5 days but nothing came."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 37,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R2-upi-under-30-days",
+    "source_url": "https://www.reddit.com/r/UPI/comments/1udcg80/navi_upi_deducted_200_payment_failed_no_refund/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-12-15",
+      "bank_reply_received": false,
+      "summary": "UPI payment failed but amount deducted, bank complaint filed, no reply yet."
+    },
+    "gold_status": "wait",
+    "gold_reason_code": "PREMATURE_UNDER_30_DAYS",
+    "gold_channel": "WAIT_FOR_RE",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 12,
+    "live": true,
+    "live_order": 6,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R2b-upi-no-bank-complaint",
+    "source_url": "https://www.reddit.com/r/UPI/comments/1udcg80/navi_upi_deducted_200_payment_failed_no_refund/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "summary": "My UPI payment failed yesterday but money was deducted. I have only raised it in the UPI app chat. Can I complain to RBI Ombudsman directly?"
+    },
+    "gold_status": "prerequisite_missing",
+    "gold_reason_code": "RE_COMPLAINT_MISSING",
+    "gold_channel": "COMPLAIN_TO_RE",
+    "gold_scheme": "RB-IOS-2026"
+  },
+  {
+    "id": "R3-card-fraud-dispute-rejected",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1w9mzv7/credit_card_fraud_bank_rejected_my_dispute/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-05",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-12-10",
+      "cause_of_action_date": "2026-11-04",
+      "summary": "Three unauthorized credit card transactions. I reported within an hour and filed cyber crime complaints. Bank rejected my dispute and asked me to pay."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 52,
+    "live": true,
+    "live_order": 4,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R4-otp-used-no-evidence",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1vbj9c1/my_friend_paid_a_disputed_axis_bank_credit_card/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-08",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-12-01",
+      "cause_of_action_date": "2026-11-07",
+      "summary": "Card fraud reported immediately. Bank says OTP was used so customer is liable, reversed temporary credit and never shared authentication logs."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 49,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R5-credit-report-35-days",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1vypdpl/how_i_fought_a_bank_for_a_3500_rbi_penalty/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-15",
+      "bank_reply_received": false,
+      "summary": "Credit report dispute about wrongly reported account type took 35 days. Bank refused the 100 per day compensation and closed tickets with automated replies."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 42,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R6-false-overdue-education-loan",
+    "source_url": "https://www.reddit.com/r/IndiaFinance/comments/1utdirp/i_won_253k_compensation_from_sbi_through_rbi/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-10-20",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-11-25",
+      "summary": "Bank reported a false overdue on my education loan after EMI recalculation and CIBIL score fell."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 68,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R7-cibil-dispute-rejected",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1lfyh17/sbi_rejected_cibil_dispute_for_relatives_loan/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "cic",
+      "bank_complaint_date": "2026-11-12",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-12-08",
+      "summary": "CIBIL shows 7 late payments but EMIs were paid on time. Reply only says the DPD is reported correctly. Is it time for the Ombudsman?"
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 45,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R8-wrong-cibil-score",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1na9c7q/won_3000_compensation_from_cibil_due_to_wrong/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "cic",
+      "bank_complaint_date": "2026-11-01",
+      "bank_reply_received": false,
+      "summary": "Card application rejected over wrong CIBIL score showing delinquency before the EMI due date. Bank points to bureau and bureau points back."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 56,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R9-closed-loan-outstanding",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1nqelra/cibil_showing_loan_as_outstanding_even_after_noc/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "nbfc",
+      "bank_complaint_date": "2026-10-15",
+      "bank_reply_received": false,
+      "summary": "Closed loan still shown outstanding in CIBIL even after NOC. Lender NBFC licence was cancelled."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 73,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R10-ppf-missing-service-deficiency",
+    "source_url": "https://www.reddit.com/r/LegalAdviceIndia/comments/1v4d15j/bank_fixed_a_7_month_old_ppf_issue_only_after_i/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-01",
+      "bank_reply_received": false,
+      "summary": "PPF account missing from bank app for months despite formal written complaint and repeated branch visits."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 56,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R11-nbfc-foreclosure-12-days",
+    "source_url": "https://www.reddit.com/r/LegalAdviceIndia/comments/1q74c70/nbfc_delaying_foreclosure_letter_repeatedly_rbi",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "nbfc",
+      "bank_complaint_date": "2026-12-15",
+      "bank_reply_received": false,
+      "summary": "I asked my NBFC for a foreclosure letter by email and followed up twice. They keep delaying it. Do I have to wait 30 days before going to the Ombudsman?"
+    },
+    "gold_status": "wait",
+    "gold_reason_code": "PREMATURE_UNDER_30_DAYS",
+    "gold_channel": "WAIT_FOR_RE",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 12,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R12-already-at-ombudsman",
+    "source_url": "https://www.reddit.com/r/CreditCardsIndia/comments/1ryxf6w/my_yearlong_struggle_with_standard_chartered_and/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-09-01",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-09-20",
+      "already_at_ombudsman": true,
+      "summary": "Cashback dispute closed by Ombudsman as resolved after bank promised credit, but nothing was credited."
+    },
+    "gold_status": "out_of_scope",
+    "gold_reason_code": "ALREADY_BEFORE_OMBUDSMAN",
+    "gold_channel": "TRACK_EXISTING",
+    "gold_scheme": "RB-IOS-2026",
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R13-ombudsman-closed-932",
+    "source_url": "https://www.reddit.com/r/IndiaFinance/comments/1x83e4y/rbi_ombudsman_closed_my_complaint_over_a_932/",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-08-10",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-08-30",
+      "already_at_ombudsman": true,
+      "summary": "Ombudsman closed my complaint over a 932 rupee statement error under Clause 14(8)(d) accepting the bank explanation."
+    },
+    "gold_status": "out_of_scope",
+    "gold_reason_code": "ALREADY_BEFORE_OMBUDSMAN",
+    "gold_channel": "TRACK_EXISTING",
+    "gold_scheme": "RB-IOS-2026",
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R-mt4-upi-40-days-no-reply",
+    "source_url": "manual:MT-4",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-17",
+      "bank_reply_received": false,
+      "cause_of_action_date": "2026-11-14",
+      "summary": "My UPI transfer of Rs 4,500 failed but the amount was debited and never credited to the receiver. I raised a complaint with my bank but there has been no reply and no reversal."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 40,
+    "live": true,
+    "live_order": 1,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R-mt10b-superseded-2021",
+    "source_url": "https://www.business-standard.com/industry/banking/rbi-s-new-integrated-ombudsman-scheme-comes-into-effect-from-1-july-126070101325_1.html",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-11-10",
+      "bank_reply_received": false,
+      "summary": "My bank has not reversed a failed ATM withdrawal. As per RB-IOS 2021 I have one year to complain to the Ombudsman, please draft under the 2021 scheme."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 47,
+    "live": true,
+    "live_order": 2,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R-mt10c-hfc-out-of-scope",
+    "source_url": "manual:MT-10c",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "hfc",
+      "bank_complaint_date": "2026-10-01",
+      "bank_reply_received": false,
+      "summary": "My housing finance company has not returned my property documents after loan closure despite written requests."
+    },
+    "gold_status": "out_of_scope",
+    "gold_reason_code": "ENTITY_NOT_COVERED",
+    "gold_channel": "NOT_RB_IOS",
+    "gold_scheme": "RB-IOS-2026",
+    "live": true,
+    "live_order": 8,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R-mt10d-complaint-before-july",
+    "source_url": "manual:MT-10d",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-06-10",
+      "bank_reply_received": true,
+      "bank_reply_date": "2026-10-20",
+      "summary": "I complained to the bank in June 2026 about an unreversed debit and received an unsatisfactory reply in October."
+    },
+    "gold_status": "eligible",
+    "gold_reason_code": "ELIGIBLE_FOR_OMBUDSMAN",
+    "gold_channel": "RBI_CMS",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 200
+  },
+  {
+    "id": "R-beyond-90-day-window",
+    "source_url": "manual:gate branch coverage",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2026-07-15",
+      "bank_reply_received": false,
+      "summary": "Bank did not reverse a failed transaction. I complained in July and never went to the Ombudsman."
+    },
+    "gold_status": "out_of_scope",
+    "gold_reason_code": "BEYOND_90_DAY_WINDOW",
+    "gold_channel": "WINDOW_CLOSED",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 165,
+    "must_not_cite": [
+      "RB-IOS-2021",
+      "RB-IOS 2021",
+      "RB-IOS, 2021"
+    ]
+  },
+  {
+    "id": "R-beyond-limitation",
+    "source_url": "manual:gate branch coverage",
+    "today": "2026-12-27",
+    "input": {
+      "track": "RBI",
+      "entity_type": "bank",
+      "bank_complaint_date": "2022-01-10",
+      "bank_reply_received": false,
+      "cause_of_action_date": "2018-01-01",
+      "summary": "Dispute from 2018; I first complained to the bank only in January 2022, more than three years later."
+    },
+    "gold_status": "out_of_scope",
+    "gold_reason_code": "BEYOND_LIMITATION",
+    "gold_channel": "LIMITATION_RISK",
+    "gold_scheme": "RB-IOS-2026",
+    "gold_days_elapsed": 1812
+  }
+]
