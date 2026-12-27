@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from backend.privacy.redactor import redact, scrub_comment
+from backend.rag.query import build_retrieval_query, sanitize_retrieval_text
 
 
 def test_redacts_labelled_uan_aadhaar_pan() -> None:
@@ -41,3 +42,27 @@ def test_scrub_comment_clips_and_redacts() -> None:
 def test_empty_passthrough() -> None:
     assert redact("").text == ""
     assert redact(None).count == 0
+
+
+def test_retrieval_query_strips_pii_and_placeholders() -> None:
+    raw = (
+        "See redactor unit tests — UAN 100012345678, PAN ABCDE1234F, "
+        "mobile 9876543210."
+    )
+    cleaned = sanitize_retrieval_text(raw)
+    assert "100012345678" not in cleaned
+    assert "ABCDE1234F" not in cleaned
+    assert "9876543210" not in cleaned
+    assert "[REDACTED" not in cleaned
+    assert "[INSERT YOUR" not in cleaned
+    query = build_retrieval_query(
+        summary=raw,
+        reason_code="SLA_BREACH_EPFIGMS",
+        rule_ref="EPFO FAQ Q.21, Q.128",
+        claim_type="form19",
+    )
+    assert "100012345678" not in query
+    assert "[REDACTED" not in query
+    assert "SLA_BREACH_EPFIGMS" in query
+    assert "form19" in query
+    assert "Q.128" in query

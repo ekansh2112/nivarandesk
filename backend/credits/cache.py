@@ -13,6 +13,27 @@ def cache_key(*parts: str) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
+def decode_jsonb(payload: Any) -> dict | None:
+    """Normalize asyncpg JSONB values that may arrive as str, bytes, or dict."""
+    if payload is None:
+        return None
+    if isinstance(payload, memoryview):
+        payload = payload.tobytes()
+    if isinstance(payload, (bytes, bytearray)):
+        payload = payload.decode()
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            return None
+    if isinstance(payload, dict):
+        return payload
+    try:
+        return dict(payload)
+    except (TypeError, ValueError):
+        return None
+
+
 class CacheStore(Protocol):
     async def get(self, key: str) -> dict | None: ...
     async def set(self, key: str, payload: dict, *, ttl_seconds: int = 86400) -> None: ...
@@ -51,8 +72,7 @@ class PostgresCache:
             )
         if row is None:
             return None
-        payload = row["payload"]
-        return dict(payload) if not isinstance(payload, dict) else payload
+        return decode_jsonb(row["payload"])
 
     async def set(self, key: str, payload: dict, *, ttl_seconds: int = 86400) -> None:
         expires = datetime.now(UTC) + timedelta(seconds=ttl_seconds)

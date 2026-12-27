@@ -17,6 +17,7 @@ from datetime import date
 from backend.gates.engine import evaluate_gate
 from backend.gates.types import GateRequest
 from backend.privacy.redactor import redact
+from backend.rag.query import query_from_gate, sanitize_retrieval_text
 from backend.verify.citations import verify_citations
 
 from evals.cases import CASES, parse_dates
@@ -139,7 +140,11 @@ async def run_live_retrieval() -> tuple[float, float, float, list[str]]:
                 or payload.get("bank_complaint_date")
                 or date.today()
             )
-            query = case["summary"]
+            req = GateRequest.model_validate(payload)
+            gate = evaluate_gate(req)
+            query = query_from_gate(case["summary"], gate, payload)
+            if not sanitize_retrieval_text(case["summary"]) and not query:
+                query = case["track"]
             embedding = None
             if settings.gemini_api_key:
                 try:

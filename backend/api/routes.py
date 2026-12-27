@@ -32,6 +32,7 @@ from backend.gates.engine import evaluate_gate
 from backend.gates.types import GateRequest
 from backend.privacy.redactor import scrub_comment
 from backend.rag.assemble import assemble_parent_context
+from backend.rag.query import query_from_gate, sanitize_retrieval_text
 from backend.rag.rerank import fallback_rerank, listwise_rerank
 from backend.rag.retrieve import RetrievedChunk
 from backend.verify.citations import Citation
@@ -403,17 +404,9 @@ async def _retrieve(
         or payload.today
         or date.today()
     )
-    query = " ".join(
-        p
-        for p in [
-            summary,
-            gate.reason_code,
-            gate.rule_ref,
-            payload.rejection_code or "",
-            payload.claim_type or "",
-        ]
-        if p
-    )[:2000]
+    query = query_from_gate(summary, gate, payload)
+    if not query:
+        query = sanitize_retrieval_text(summary) or track
     key = cache_key("ret", track, query[:200], case_date.isoformat(), gate.reason_code)
     cached = await request.app.state.cache.get(key)
     if cached and cached.get("chunks"):
