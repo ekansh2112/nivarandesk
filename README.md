@@ -4,7 +4,7 @@
 
 NivaranDesk is a live web app for Indian provident fund (EPFO / PF) and banking, UPI, and credit-card grievances under the Reserve Bank–Integrated Ombudsman Scheme (RB-IOS) 2026. It checks the procedural rules first, removes personal identifiers, and generates a copy-ready escalation pack grounded in official documents.
 
-**[Live App](https://nivarandesk.pages.dev)** · **[60-Second Demo Video (Google Drive)](https://drive.google.com/file/d/11nl0hhUSa82xCY5AKxKufpoKx1YKhxwv/view?usp=sharing)** · **[Source Code](https://github.com/ekansh2112/nivarandesk)**
+**[Live App](https://nivarandesk.pages.dev)** · **[Voiced Demo Video (Google Drive)](https://drive.google.com/file/d/17ZHgSKBqg-VP5-AoTtP_qSPhlW08vuTy/view?usp=sharing)** · **[Source Code](https://github.com/ekansh2112/nivarandesk)**
 
 ## Why NivaranDesk exists
 
@@ -27,7 +27,7 @@ Supported tracks include EPFO Form 19 / 10C / 31, transfers, Joint Declaration, 
 
 ## Real-world cases from the demo
 
-The [60-second demo](https://drive.google.com/file/d/11nl0hhUSa82xCY5AKxKufpoKx1YKhxwv/view?usp=sharing) uses scenarios adapted from these public Reddit threads, with sample identifiers:
+The [voiced demo](https://drive.google.com/file/d/17ZHgSKBqg-VP5-AoTtP_qSPhlW08vuTy/view?usp=sharing) uses scenarios adapted from these public Reddit threads, written the way the complainants described them, with no sample ID or card numbers:
 
 | Step | Original thread | What NivaranDesk shows |
 |---|---|---|
