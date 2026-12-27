@@ -1,0 +1,1 @@
+# Place versioned official RBI PDFs here (RB-IOS 2026 etc.). Live ingest reads this folder because rbidocs.rbi.org.in blocks raw curl.

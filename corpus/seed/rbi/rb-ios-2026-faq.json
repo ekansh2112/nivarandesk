@@ -1,0 +1,33 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2026-FAQ",
+  "title": "Reserve Bank - Integrated Ombudsman Scheme, 2026 — FAQs (updated 01 July 2026)",
+  "source_url": "https://m.rbi.org.in/commonperson/English/Scripts/FAQs.aspx?Id=3407",
+  "effective_from": "2026-07-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ Q.1",
+      "page_no": 1,
+      "content": "What is RB-IOS, 2026? The Reserve Bank - Integrated Ombudsman Scheme, 2026 (RB-IOS, 2026 / the Scheme) is a cost-free, expeditious and non-adversarial alternate grievance redress mechanism for customer complaints involving deficiency in service by Regulated Entities covered under the Scheme. It comes into force with effect from July 1, 2026. RB-IOS, 2026 replaces the Reserve Bank - Integrated Ombudsman Scheme, 2021. Complaints received before July 1, 2026; appeals arising from decisions under RB-IOS, 2021; and execution of awards issued thereunder will continue to be governed by RB-IOS, 2021 and related RBI instructions."
+    },
+    {
+      "section_ref": "FAQ Q.9",
+      "page_no": 1,
+      "content": "What is the procedure for filing a complaint before the RBI Ombudsman? Online: through the CMS portal at https://cms.rbi.org.in. E-mail: by sending the complaint to crpc@rbi.org.in. Physical mode: by sending the duly signed complaint form with supporting documents to Centralised Receipt and Processing Centre, Reserve Bank of India, Central Vista, Sector 17, Chandigarh - 160017."
+    },
+    {
+      "section_ref": "FAQ Q.16–Q.17 — Non-maintainable complaints and 30-day rule",
+      "page_no": 1,
+      "content": "Complaints are not maintainable where the complainant has not first approached the concerned Regulated Entity; complaints filed before the expiry of 30 days or the time specified by RBI, NPCI or Card Network guidelines, whichever is higher, unless the complainant has received a reply and is dissatisfied; complaints filed beyond 90 days from the date on which the applicable timeline expires or from the date of the last communication from the Regulated Entity, whichever is later; and complaints where the complaint to the Regulated Entity was made after expiry of the limitation period under the Limitation Act, 1963. When can one file: The complainant must first approach the concerned Regulated Entity. A complaint can be filed before the RBI Ombudsman if the complainant has not received any reply within 30 days or the specified higher timeline, or if not satisfied with the reply."
+    },
+    {
+      "section_ref": "FAQ Q.13 — Covered Regulated Entities",
+      "page_no": 1,
+      "content": "Banks: all Commercial Banks, Regional Rural Banks, State Co-operative Banks, Central Co-operative Banks, Scheduled Primary (Urban) Co-operative Banks, and Non-Scheduled Primary (Urban) Co-operative Banks with deposit size of Rs 50 crore and above. NBFCs: all NBFCs registered with RBI, excluding Housing Finance Companies, Core Investment Companies, IDF-NBFCs, NBFC-IFCs, NOFHCs, Primary Dealers and Mortgage Guarantee Companies, which either are authorized to accept deposits or have customer interface with asset size of Rs 100 crore and above. Non-bank Prepaid Payment Instrument Issuers. Credit Information Companies."
+    }
+  ]
+}

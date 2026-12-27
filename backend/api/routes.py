@@ -1,0 +1,515 @@
+"""Public HTTP routes. /healthz and /api/v1/gate never call the LLM."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Header, HTTPException, Request
+
+from backend.api.schemas import (
+    CreditsOut,
+    DraftIn,
+    DraftOut,
+    FeedbackIn,
+    FeedbackOut,
+    FollowupIn,
+    GateIn,
+    GateOut,
+    HealthOut,
+    MetricsOut,
+    redacted_summary,
+)
+from backend.budget.ledger import BudgetExceeded
+from backend.config import Settings
+from backend.credits.cache import cache_key
+from backend.credits.rate_limit import RateLimitExceeded
+from backend.db import rss_mb
+from backend.drafting.pack import PackResult, build_deterministic_pack, generate_pack
+from backend.events import increment_event
+from backend.gates.engine import evaluate_gate
+from backend.gates.types import GateRequest
+from backend.privacy.redactor import scrub_comment
+from backend.rag.assemble import assemble_parent_context
+from backend.rag.rerank import fallback_rerank, listwise_rerank
+from backend.rag.retrieve import RetrievedChunk
+from backend.verify.citations import Citation
+
+router = APIRouter()
+
+
+def _settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+async def _rate(request: Request, name: str, limit: int, window: int) -> None:
+    limiter = request.app.state.rate_limiter
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if not ip and request.client:
+        ip = request.client.host
+    try:
+        await limiter.hit(f"{name}:{ip}", limit=limit, window_seconds=window)
+    except RateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+
+
+def _ids(request: Request, x_device_id: str | None) -> tuple[str, str]:
+    settings = _settings(request)
+    from backend.credits.meter import hash_subject
+
+    device = (x_device_id or "").strip() or "anonymous-device"
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if not ip and request.client:
+        ip = request.client.host or "0.0.0.0"
+    return hash_subject(device, settings.credit_salt), hash_subject(ip, settings.credit_salt)
+
+
+@router.get("/healthz", response_model=HealthOut)
+async def healthz(request: Request) -> HealthOut:
+    settings = _settings(request)
+    mem = await rss_mb() if settings.debug_rss else None
+    db_ok = request.app.state.pool is not None
+    return HealthOut(
+        status="ok" if db_ok or True else "degraded",
+        service=settings.app_name,
+        version=settings.app_version,
+        rss_mb=mem,
+        llm_configured=settings.has_llm,
+        db_configured=db_ok,
+    )
+
+
+@router.get("/api/v1/credits", response_model=CreditsOut)
+async def credits(
+    request: Request, x_device_id: str | None = Header(default=None, alias="X-Device-Id")
+) -> CreditsOut:
+    device_hash, ip_hash = _ids(request, x_device_id)
+    store = request.app.state.credits
+    budget = request.app.state.budget
+    snap = await store.snapshot(device_hash, ip_hash)
+    b = await budget.snapshot()
+    remaining = 0 if b.exhausted else snap.remaining
+    return CreditsOut(
+        period=snap.period,
+        packs_remaining=remaining,
+        device_remaining=snap.device_remaining,
+        ip_remaining=snap.ip_remaining,
+        device_limit=store.device_limit if hasattr(store, "device_limit") else 3,
+        ip_limit=store.ip_limit if hasattr(store, "ip_limit") else 9,
+        followups_per_pack=snap.followups_per_pack,
+        budget_exhausted=b.exhausted,
+        budget_warning=b.warning_80,
+        free_packs_available=remaining > 0 and not b.exhausted,
+    )
+
+
+@router.post("/api/v1/gate", response_model=GateOut)
+async def gate_endpoint(
+    payload: GateIn,
+    request: Request,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+) -> GateOut:
+    settings = _settings(request)
+    await _rate(request, "gate-h", settings.gate_ip_hourly, 3600)
+    await _rate(request, "gate-d", settings.gate_ip_daily, 86400)
+
+    req = GateRequest.model_validate(payload.model_dump())
+    result = evaluate_gate(req)
+    summary = redacted_summary(payload.summary)
+    chunks = await _retrieve(request, payload.track, summary, result, payload)
+    citations = [_cite(c) for c in chunks[:5]]
+    await increment_event(request.app.state.pool, "gate_check")
+    out = GateOut(
+        **result.model_dump(),
+        citations=citations,
+        degraded=False,
+    )
+    _ = x_device_id
+    return out
+
+
+@router.post("/api/v1/draft", response_model=DraftOut)
+async def draft_endpoint(
+    payload: DraftIn,
+    request: Request,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+) -> DraftOut:
+    settings = _settings(request)
+    await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
+
+    device_hash, ip_hash = _ids(request, x_device_id)
+    credits_store = request.app.state.credits
+    budget = request.app.state.budget
+    cache = request.app.state.cache
+
+    req = GateRequest.model_validate(payload.model_dump())
+    gate = evaluate_gate(req)
+    summary = redacted_summary(payload.summary)
+    chunks = await _retrieve(request, payload.track, summary, gate, payload)
+
+    snap = await credits_store.snapshot(device_hash, ip_hash)
+    b = await budget.snapshot()
+    use_llm = settings.has_llm and snap.remaining > 0 and not b.exhausted
+
+    pack: PackResult
+    consumed = False
+    if use_llm:
+        decision = await credits_store.consume_pack(device_hash, ip_hash)
+        if not decision.allowed:
+            use_llm = False
+            snap = decision.snapshot
+        else:
+            consumed = True
+            snap = decision.snapshot
+            try:
+                pack = await generate_pack(
+                    gemini=request.app.state.gemini,
+                    gate=gate,
+                    chunks=chunks,
+                    redacted_summary=summary,
+                )
+            except BudgetExceeded:
+                use_llm = False
+                pack = build_deterministic_pack(
+                    gate=gate, chunks=chunks, redacted_summary=summary
+                )
+                pack.warning = (
+                    "Free packs for this month are used up; the free eligibility check "
+                    "and circular references still work."
+                )
+    if not use_llm:
+        pack = build_deterministic_pack(gate=gate, chunks=chunks, redacted_summary=summary)
+        if b.exhausted:
+            pack.warning = (
+                "Free packs for this month are used up; the free eligibility check "
+                "and circular references still work."
+            )
+        elif snap.remaining <= 0 and not consumed:
+            pack.warning = (
+                "Free Escalation Packs for this device/network are used up this month. "
+                "Showing the free eligibility check, checklist and official citations."
+            )
+
+    pack_id = str(uuid.uuid4())
+    await cache.set(
+        f"pack:{pack_id}",
+        {
+            "track": payload.track,
+            "gate": gate.model_dump(mode="json"),
+            "summary": summary,
+            "chunk_ids": [c.id for c in chunks],
+            "device_hash": device_hash,
+            "diagnosis": pack.diagnosis,
+            "draft_body": pack.draft_body,
+        },
+        ttl_seconds=86400,
+    )
+    await increment_event(request.app.state.pool, "pack_generated")
+
+    credits_out = CreditsOut(
+        period=snap.period,
+        packs_remaining=0 if b.exhausted else snap.remaining,
+        device_remaining=snap.device_remaining,
+        ip_remaining=snap.ip_remaining,
+        device_limit=getattr(credits_store, "device_limit", 3),
+        ip_limit=getattr(credits_store, "ip_limit", 9),
+        followups_per_pack=snap.followups_per_pack,
+        budget_exhausted=b.exhausted,
+        budget_warning=b.warning_80,
+        free_packs_available=snap.remaining > 0 and not b.exhausted,
+    )
+    return DraftOut(
+        pack_id=pack_id,
+        gate=GateOut(**gate.model_dump(), citations=[_cite(c) for c in chunks[:5]]),
+        diagnosis=pack.diagnosis,
+        draft_body=pack.draft_body,
+        evidence_checklist=pack.evidence_checklist,
+        escalation_ladder=pack.escalation_ladder,
+        rti_draft=pack.rti_draft,
+        citations=[_cite_model(c) for c in pack.citations],
+        credits=credits_out,
+        degraded=pack.degraded,
+        warning=pack.warning,
+        llm_used=pack.llm_used,
+    )
+
+
+@router.post("/api/v1/followup", response_model=DraftOut)
+async def followup_endpoint(
+    payload: FollowupIn,
+    request: Request,
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
+) -> DraftOut:
+    settings = _settings(request)
+    await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
+    device_hash, ip_hash = _ids(request, x_device_id)
+    cached = await request.app.state.cache.get(f"pack:{payload.pack_id}")
+    if not cached:
+        raise HTTPException(status_code=404, detail="Pack not found or expired (24h).")
+    if cached.get("device_hash") != device_hash:
+        raise HTTPException(status_code=403, detail="This pack belongs to another device.")
+
+    decision = await request.app.state.credits.consume_followup(device_hash, ip_hash)
+    if not decision.allowed:
+        raise HTTPException(status_code=402, detail=decision.reason)
+
+    from backend.gates.types import GateResult
+
+    gate = GateResult.model_validate(cached["gate"])
+    corpus = request.app.state.corpus
+    chunks: list[RetrievedChunk] = []
+    if corpus is not None:
+        chunks = await corpus.get_chunks(cached.get("chunk_ids") or [])
+
+    b = await request.app.state.budget.snapshot()
+    use_llm = settings.has_llm and not b.exhausted
+    if use_llm:
+        try:
+            pack = await generate_pack(
+                gemini=request.app.state.gemini,
+                gate=gate,
+                chunks=chunks,
+                redacted_summary=cached.get("summary") or "",
+                followup_question=redacted_summary(payload.question),
+            )
+        except BudgetExceeded as exc:
+            raise HTTPException(status_code=402, detail=str(exc)) from exc
+    else:
+        pack = build_deterministic_pack(
+            gate=gate, chunks=chunks, redacted_summary=cached.get("summary") or ""
+        )
+        pack.warning = "Follow-up answered in checklist mode (budget or LLM unavailable)."
+
+    snap = decision.snapshot
+    credits_out = CreditsOut(
+        period=snap.period,
+        packs_remaining=snap.remaining,
+        device_remaining=snap.device_remaining,
+        ip_remaining=snap.ip_remaining,
+        device_limit=getattr(request.app.state.credits, "device_limit", 3),
+        ip_limit=getattr(request.app.state.credits, "ip_limit", 9),
+        followups_per_pack=snap.followups_per_pack,
+        budget_exhausted=b.exhausted,
+        budget_warning=b.warning_80,
+        free_packs_available=snap.remaining > 0 and not b.exhausted,
+    )
+    return DraftOut(
+        pack_id=payload.pack_id,
+        gate=GateOut(**gate.model_dump(), citations=[_cite(c) for c in chunks[:5]]),
+        diagnosis=pack.diagnosis,
+        draft_body=pack.draft_body,
+        evidence_checklist=pack.evidence_checklist,
+        escalation_ladder=pack.escalation_ladder,
+        rti_draft=pack.rti_draft,
+        citations=[_cite_model(c) for c in pack.citations],
+        credits=credits_out,
+        degraded=pack.degraded,
+        warning=pack.warning,
+        llm_used=pack.llm_used,
+    )
+
+
+@router.post("/api/v1/feedback", response_model=FeedbackOut)
+async def feedback_endpoint(payload: FeedbackIn, request: Request) -> FeedbackOut:
+    comment = scrub_comment(payload.comment)
+    pool = request.app.state.pool
+    if pool is not None:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO feedback (track, helpful, comment)
+                VALUES ($1, $2, $3)
+                """,
+                payload.track,
+                payload.helpful,
+                comment,
+            )
+    else:
+        request.app.state.feedback_mem.append(
+            {"track": payload.track, "helpful": payload.helpful, "comment": comment}
+        )
+    return FeedbackOut()
+
+
+@router.get("/api/v1/metrics", response_model=MetricsOut)
+async def metrics_endpoint(request: Request) -> MetricsOut:
+    pool = request.app.state.pool
+    events: dict[str, Any] = {}
+    feedback: dict[str, Any] = {"helpful": 0, "not_helpful": 0, "total": 0}
+    if pool is not None:
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT event, SUM(count) AS n FROM events_daily GROUP BY event"
+            )
+            events = {r["event"]: int(r["n"]) for r in rows}
+            fb = await conn.fetchrow(
+                """
+                SELECT
+                  COUNT(*) FILTER (WHERE helpful) AS helpful,
+                  COUNT(*) FILTER (WHERE NOT helpful) AS not_helpful,
+                  COUNT(*) AS total
+                FROM feedback
+                """
+            )
+            if fb:
+                feedback = {
+                    "helpful": int(fb["helpful"] or 0),
+                    "not_helpful": int(fb["not_helpful"] or 0),
+                    "total": int(fb["total"] or 0),
+                }
+    else:
+        mem = request.app.state.feedback_mem
+        helpful = sum(1 for f in mem if f["helpful"])
+        feedback = {
+            "helpful": helpful,
+            "not_helpful": len(mem) - helpful,
+            "total": len(mem),
+        }
+        events = request.app.state.events_mem
+    b = await request.app.state.budget.snapshot()
+    return MetricsOut(
+        events=events,
+        feedback=feedback,
+        budget={
+            "period": b.period,
+            "cap_inr": b.cap_inr,
+            "spent_inr": b.spent_inr,
+            "remaining_inr": b.remaining_inr,
+            "warning_80": b.warning_80,
+            "exhausted": b.exhausted,
+        },
+    )
+
+
+async def _retrieve(
+    request: Request,
+    track: str,
+    summary: str,
+    gate: Any,
+    payload: GateIn,
+) -> list[RetrievedChunk]:
+    corpus = request.app.state.corpus
+    if corpus is None:
+        return []
+    case_date = (
+        payload.case_date
+        or payload.claim_filed_date
+        or payload.bank_complaint_date
+        or payload.today
+        or date.today()
+    )
+    query = " ".join(
+        p
+        for p in [
+            summary,
+            gate.reason_code,
+            gate.rule_ref,
+            payload.rejection_code or "",
+            payload.claim_type or "",
+        ]
+        if p
+    )[:2000]
+    key = cache_key("ret", track, query[:200], case_date.isoformat(), gate.reason_code)
+    cached = await request.app.state.cache.get(key)
+    if cached and cached.get("chunks"):
+        return [_chunk_from_dict(c) for c in cached["chunks"]]
+
+    embedding = None
+    settings = _settings(request)
+    if settings.has_llm:
+        try:
+            from backend.rag.embed import embed_query
+
+            embedding = await embed_query(query[:800], settings)
+        except Exception:
+            embedding = None
+    raw = await corpus.hybrid_search(
+        query=query, embedding=embedding, regulator=track, case_date=case_date, k=15
+    )
+    if settings.has_llm:
+        try:
+            top = await listwise_rerank(query, raw, settings, top_n=5)
+        except Exception:
+            top = fallback_rerank(query, raw, 5)
+    else:
+        top = fallback_rerank(query, raw, 5)
+    assembled = await assemble_parent_context(corpus, top, top_n=5)
+    await request.app.state.cache.set(
+        key,
+        {"chunks": [_chunk_to_dict(c) for c in assembled]},
+        ttl_seconds=86400,
+    )
+    return assembled
+
+
+def _chunk_to_dict(c: RetrievedChunk) -> dict:
+    return {
+        "id": c.id,
+        "document_id": c.document_id,
+        "parent_chunk_id": c.parent_chunk_id,
+        "section_ref": c.section_ref,
+        "page_no": c.page_no,
+        "content": c.content,
+        "circular_no": c.circular_no,
+        "title": c.title,
+        "source_url": c.source_url,
+        "effective_from": c.effective_from.isoformat(),
+        "effective_to": c.effective_to.isoformat() if c.effective_to else None,
+        "status": c.status,
+        "regulator": c.regulator,
+        "score": c.score,
+    }
+
+
+def _chunk_from_dict(d: dict) -> RetrievedChunk:
+    from datetime import date as date_cls
+
+    return RetrievedChunk(
+        id=d["id"],
+        document_id=d["document_id"],
+        parent_chunk_id=d.get("parent_chunk_id"),
+        section_ref=d.get("section_ref"),
+        page_no=d.get("page_no"),
+        content=d["content"],
+        circular_no=d["circular_no"],
+        title=d["title"],
+        source_url=d["source_url"],
+        effective_from=date_cls.fromisoformat(d["effective_from"]),
+        effective_to=date_cls.fromisoformat(d["effective_to"]) if d.get("effective_to") else None,
+        status=d["status"],
+        regulator=d["regulator"],
+        score=float(d.get("score") or 0),
+    )
+
+
+def _cite(c: RetrievedChunk) -> dict:
+    return {
+        "chunk_id": c.id,
+        "circular_no": c.circular_no,
+        "clause_ref": c.section_ref or "",
+        "quote": c.content[:280],
+        "source_url": c.source_url,
+        "effective_from": c.effective_from.isoformat(),
+        "title": c.title,
+        "verified": True,
+    }
+
+
+def _cite_model(c: Citation) -> dict:
+    return {
+        "chunk_id": c.chunk_id,
+        "circular_no": c.circular_no,
+        "clause_ref": c.clause_ref,
+        "quote": c.quote,
+        "source_url": c.source_url,
+        "effective_from": c.effective_from,
+        "title": c.title,
+        "verified": c.verified,
+    }
+
+

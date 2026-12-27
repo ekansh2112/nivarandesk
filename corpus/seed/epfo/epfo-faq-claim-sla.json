@@ -1,0 +1,28 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-FAQ-CLAIM-SLA",
+  "title": "EPFO Frequently Asked Questions — claim settlement timeline and EPFiGMS",
+  "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+  "effective_from": "2017-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ Q.128",
+      "page_no": 1,
+      "content": "How much time is taken to settle claim? Ans: As per EPF Scheme, a claim is required to be settled within 20 days. The Employees' Provident Funds Scheme, 1952 further provides that if the Commissioner fails without sufficient cause to settle a claim complete in all respects within 20 days, the Commissioner shall be liable for the delay beyond the said period and penal interest at the rate of 12% per annum may be charged on the benefit amount and the same may be deducted from the salary of the Commissioner."
+    },
+    {
+      "section_ref": "FAQ Q.21",
+      "page_no": 1,
+      "content": "In case the PF amount is not settled within 20 days to whom the matter is to be reported? Ans: He can approach the Regional P.F. Commissioner in charge of grievances; file a complaint on the website using the EPFiGMS feature in the section FOR EMPLOYEES. The url for the grievance page is https://epfigms.gov.in/ or he can appear before the Commissioner in the Nidhi Apke Nikat program being conducted on 10th of every month."
+    },
+    {
+      "section_ref": "FAQ Q.113",
+      "page_no": 1,
+      "content": "Whether a PF member can submit claims for settlement without attestation of the Employer? Ans: Currently the member can submit 3 types of claims without attestation of Employer namely, Form-19, 10C and 31. However, the member must ensure that his UAN is activated and at least the bank account and Aadhaar KYCs in respect of his account are approved by the Employer using his Digital Signature Certificate."
+    }
+  ]
+}

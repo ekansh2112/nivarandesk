@@ -1,0 +1,33 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-FAQ-TRANSFER-DOE",
+  "title": "EPFO FAQ — UAN, online Form 13 transfer, and Date of Exit (Mark Exit)",
+  "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+  "effective_from": "2017-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ Q.183",
+      "page_no": 1,
+      "content": "What is the importance of UAN in online transfer of PF? Universal Account Number (UAN) acts as an umbrella for the multiple Member IDs allotted to an individual by different employers. For online PF transfer please ensure: (i) Employee should have activated his UAN at https://unifiedportal-mem.epfindia.gov.in/memberinterface/ (ii) Aadhaar number, Bank account of employee should have been seeded against the UAN. (iii) The date of exit for the previous employment must have been entered. If date of exit is missing kindly follow the process for updation of date of exit. (iv) The employer should have approved the e-KYC. (v) Only one transfer request against the previous member ID can be accepted."
+    },
+    {
+      "section_ref": "FAQ Q.185",
+      "page_no": 1,
+      "content": "Whether date of exit for previous Job/employment is mandatory for applying online Transfer? Ans: Yes, updation of date of exit of previous job/employment is mandatory for applying online transfer. The date of exit can be updated only after two months of leaving a job. Also, the date of exit can be any date in the month in which the last contribution was made by the previous employer. This facility is based on Aadhaar-based one-time password (OTP)."
+    },
+    {
+      "section_ref": "FAQ Q.186",
+      "page_no": 1,
+      "content": "What is the process to update date of exit? (i) Go to https://unifiedportal-mem.epfindia.gov.in/memberinterface/ and login using your UAN and password. (ii) Click on tab manage >> click mark exit. Under the select employment dropdown, select the previous PF account number linked to your UAN. (iii) Enter the date and reason of exit. (iv) Then request for an OTP which will be sent to your Aadhaar-linked mobile number. (v) After you enter the OTP, submit the request. It may be noted that once the date of exit is updated, it cannot be changed."
+    },
+    {
+      "section_ref": "FAQ Q.188",
+      "page_no": 1,
+      "content": "A member whose UAN is seeded and is fully KYC compliant must not file any transfer claim on change of employment. In such a case whenever an employee joins a new job and the first month's PF contribution is received then a transfer auto trigger is generated. Soon after, the member's past PF amount gets automatically transferred into his new account."
+    }
+  ]
+}

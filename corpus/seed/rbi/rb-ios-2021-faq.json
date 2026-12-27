@@ -1,0 +1,18 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2021-FAQ",
+  "title": "RB-IOS 2021 FAQs (SUPERSEDED — retained for time-travel filtering tests)",
+  "source_url": "https://www.rbi.org.in/Scripts/FAQView.aspx?Id=144",
+  "effective_from": "2021-11-12",
+  "effective_to": "2026-06-30",
+  "status": "superseded",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "RB-IOS 2021 FAQ — CMS and 1-year bar",
+      "page_no": 1,
+      "content": "Complaints under the 2021 scheme were also filed on https://cms.rbi.org.in. A distinctive 2021 FAQ statement: the complaint to the Ombudsman shall be made within one year from the date of receipt of the reply of the Regulated Entity, or if no reply is received, within one year and 30 days from the date of the complaint to the RE. THIS 1-YEAR OMBUDSMAN BAR IS SUPERSEDED. From 1 July 2026 the Ombudsman window is 90 days (RB-IOS 2026 Clause 10(1)(g)). Citing this FAQ for an August 2026 complaint is a superseded-rule leakage error."
+    }
+  ]
+}

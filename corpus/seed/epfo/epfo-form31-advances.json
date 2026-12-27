@@ -1,0 +1,23 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-FORM31-ADVANCES",
+  "title": "EPF Scheme 1952 — Form 31 (advances) and Composite Claim Form",
+  "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+  "effective_from": "2017-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ Q.114 Composite Claim Form",
+      "page_no": 1,
+      "content": "What is the Composite Claim Form? EPFO has launched a consolidation of the settlement claim forms. Accordingly one composite claim form (Aadhaar & Non Aadhaar) has been issued to replace the existing claim forms no.19, 10C and 31 and UAN forms no.19, 10C & 31. Another composite form replaces the existing Form no.20, 10D & 5-IF. For Final settlement/Withdrawal benefits/Advances: Composite Claim form (Aadhaar/non-Aadhaar). For pension: Form 10D. For transfer of previous account balance to new account: Form 13."
+    },
+    {
+      "section_ref": "Para 68J / 68BD (advances)",
+      "page_no": 1,
+      "content": "Form 31 is used for non-refundable advances / withdrawals from the provident fund under the EPF Scheme 1952, including illness (Para 68J) and housing (Para 68BD) among other specified purposes. Online Form 31 requires activated UAN with Aadhaar and bank KYC approved by the employer (FAQ Q.113). Settlement is governed by the same 20-day EPF Scheme timeline as other member claims (FAQ Q.128)."
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-EPFIGMS-CPGRAMS-RTI",
+  "title": "EPFO grievance escalation — EPFiGMS, CPGRAMS and RTI Act s.6(1)",
+  "source_url": "https://www.epfindia.gov.in/site_en/FAQ.php",
+  "effective_from": "2017-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "FAQ — EPFiGMS lodging",
+      "page_no": 1,
+      "content": "A complainant can lodge his/her grievance online on https://epfigms.gov.in. If the complainant has UAN/Establishment/PPO number then he can directly enter his respective detail and fill his/her grievance category and description of grievance along with uploading supporting documents. Thereafter his grievance is forwarded to the concerned PF office which is linked to its UAN/Establishment/PPO number. After successfully lodging the grievance a unique registration number is generated and sent on his mobile number or on email id. The EPFiGMS is an interactive portal as the complainant can add additional supporting document pertaining to his grievance."
+    },
+    {
+      "section_ref": "CPGRAMS",
+      "page_no": 1,
+      "content": "In addition to EPFiGMS, grievance can also be registered at CPGRAMS which is a Government of India initiative (Centralised Public Grievance Redress and Monitoring System) at https://pgportal.gov.in/. CPGRAMS is the appropriate next channel when EPFiGMS is closed with a non-speaking or copy-paste reply and the claim remains unsettled beyond the 20-day scheme timeline."
+    },
+    {
+      "section_ref": "RTI Act 2005 Section 6(1)",
+      "page_no": 1,
+      "content": "Right to Information Act, 2005, Section 6(1): A person, who desires to obtain any information under this Act, shall make a request in writing or through electronic means in English or Hindi or in the official language of the area in which the application is being made, accompanying such fee as may be prescribed, to the Central Public Information Officer. For EPFO claims, an RTI to the CPIO of the concerned Regional Office may seek certified copies of file notings, the claim processing checklist, the speaking order if any, and whether the 20-day settlement period in the EPF Scheme / Citizen's Charter was met. File at https://rtionline.gov.in/."
+    }
+  ]
+}

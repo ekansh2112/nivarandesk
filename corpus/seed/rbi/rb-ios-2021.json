@@ -1,0 +1,28 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2021",
+  "title": "Reserve Bank – Integrated Ombudsman Scheme, 2021 (SUPERSEDED for new complaints from 1 July 2026)",
+  "source_url": "https://rbidocs.rbi.org.in/rdocs/content/pdfs/RBIOS2021.pdf",
+  "effective_from": "2021-11-12",
+  "effective_to": "2026-06-30",
+  "status": "superseded",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "RB-IOS 2021 Clause 1 — Commencement",
+      "page_no": 1,
+      "content": "The Reserve Bank - Integrated Ombudsman Scheme, 2021 integrated the three erstwhile Ombudsman Schemes. It came into effect from November 12, 2021. THIS SCHEME IS SUPERSEDED by RB-IOS, 2026 with effect from July 1, 2026 for complaints received on or after that date. It remains applicable only to complaints received before July 1, 2026, appeals arising from decisions under RB-IOS, 2021, and execution of awards issued thereunder."
+    },
+    {
+      "section_ref": "RB-IOS 2021 — 30-day rule and 1-year limitation",
+      "page_no": 2,
+      "content": "Under RB-IOS, 2021 a complaint was maintainable if the complainant had approached the Regulated Entity and either received no reply within 30 days or was not satisfied with the reply, AND the complaint was made to the Ombudsman within one year after the cause of action had arisen (the 1-year limitation characteristic of the 2021 scheme). Do not apply this 1-year-from-cause formulation to a complaint received on or after 1 July 2026 — RB-IOS 2026 instead uses Clause 10(1)(g) (90 days from RE timeline / last communication) and Clause 10(1)(l) (Limitation Act, 1963 on the RE complaint)."
+    },
+    {
+      "section_ref": "RB-IOS 2021 Clause 10 — reject grounds (historical)",
+      "page_no": 3,
+      "content": "Historical 2021 text: the Ombudsman could reject a complaint that was without sufficient cause, not pursued with diligence, or required elaborate documentary and oral evidence. These 2021 reject-grounds numbers MUST NOT be cited for a complaint received on or after 1 July 2026; use RB-IOS 2026 Clause 10, Clause 14(8) and Clause 16 instead."
+    }
+  ]
+}
