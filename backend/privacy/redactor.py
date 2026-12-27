@@ -16,6 +16,7 @@ PII_PLACEHOLDERS = {
     "phone": "[INSERT YOUR MOBILE]",
     "email": "[INSERT YOUR EMAIL]",
     "bank": "[INSERT YOUR BANK ACCOUNT]",
+    "card": "[INSERT YOUR CARD NUMBER]",
     "ifsc": "[INSERT YOUR IFSC]",
 }
 
@@ -58,7 +59,13 @@ _LABELLED: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 
+# 16-digit payment cards written in 4-digit groups (spaces or hyphens). Must run
+# before the 12-digit UAN/Aadhaar pattern, which would otherwise mask only the
+# first three groups and leave the last 4 digits visible.
+_CARD_GROUPED = re.compile(r"(?<!\d)\d{4}(?:[ \-]\d{4}){3}(?![ \-]?\d)")
+
 _UNLABELLED: list[tuple[str, re.Pattern[str]]] = [
+    ("card", _CARD_GROUPED),
     ("pan", re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")),
     ("ifsc", re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")),
     ("email", re.compile(r"\b[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}\b", re.IGNORECASE)),

@@ -178,15 +178,14 @@ def test_retrieval_query_drops_pii_and_redaction_tokens() -> None:
     assert "Form 19" in cleaned
 
 
-@pytest.mark.xfail(
-    reason="Known gap: a spaced 16-digit card number is partly masked and labelled as UAN; "
-    "the last 4 digits stay visible.",
-    strict=True,
-)
 def test_spaced_card_number_fully_masked() -> None:
-    out = redact("Card 4321 8765 2109 6543 was charged.", for_llm=True).text
-    assert "6543" not in out
-    assert "4321" not in out
+    for raw in ("4321 8765 2109 6543", "4321-8765-2109-6543"):
+        for for_llm in (True, False):
+            out = redact(f"Card {raw} was charged.", for_llm=for_llm).text
+            assert "6543" not in out, out
+            assert "4321" not in out, out
+            assert "8765" not in out and "2109" not in out, out
+            assert ("[REDACTED_CARD]" if for_llm else "[INSERT YOUR CARD NUMBER]") in out, out
 
 
 # ---------------------------------------------------------------------------
@@ -300,12 +299,6 @@ def test_temporal_filter_excludes_rbios_2021_after_july_2026() -> None:
     assert any(c.circular_no.startswith("RB-IOS-2021") for c in before)
 
 
-@pytest.mark.xfail(
-    reason="MT-10d: retrieval dates an RBI case by bank_complaint_date (2026-06-10), so "
-    "RB-IOS 2021 documents are admitted even though the Ombudsman filing happens under "
-    "RB-IOS 2026. Fix: use the Ombudsman filing date (today) for RBI retrieval.",
-    strict=True,
-)
 def test_mt10d_pre_july_bank_complaint_does_not_retrieve_rbios_2021(
     isolated_credits: TestClient,
 ) -> None:
