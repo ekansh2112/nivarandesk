@@ -1,0 +1,23 @@
+{
+  "regulator": "RBI",
+  "circular_no": "DoR.MCS.REC.38/01.01.001/2023-24",
+  "title": "Responsible Lending Conduct – Release of Movable / Immovable Property Documents on Repayment / Settlement of Personal Loans (RBI/2023-24/60)",
+  "source_url": "https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=12535",
+  "effective_from": "2023-12-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Paras 2–5 — Mandatory 30-Day Release of Original Property Documents & Charge Satisfaction",
+      "page_no": 1,
+      "content": "RBI Circular RBI/2023-24/60 (DoR.MCS.REC.38/01.01.001/2023-24 dated September 13, 2023, applicable to releases due on or after December 1, 2023), Paras 2–5: Regulated Entities (Commercial Banks, NBFCs, HFCs, RRBs, Co-operative Banks, ARCs) shall release all original movable / immovable property documents (such as title deeds, sale deeds, mortgage deeds) and remove charges registered with any registry within 30 days after full repayment or settlement of the loan account. The borrower shall be given the option to collect original property documents either from the servicing branch/banking outlet or any other office of the RE where the documents are available, as per the borrower's preference. The timeline and place of return must be mentioned in loan sanction letters, and REs must display a clear procedure on their website for returning documents to legal heirs in case of borrower demise."
+    },
+    {
+      "section_ref": "Paras 6–8 — ₹5,000/Day Compensation for Delay and Loss/Damage Replacement Assistance",
+      "page_no": 2,
+      "content": "RBI Circular RBI/2023-24/60 (DoR.MCS.REC.38/01.01.001/2023-24), Paras 6–8: In case of delay in releasing original movable / immovable property documents or failing to file the charge satisfaction form with the relevant registry beyond 30 days after full repayment/settlement of the loan, the RE must communicate the reasons for delay to the borrower. Where the delay is attributable to the RE, the RE shall compensate the borrower at the rate of ₹5,000 for each day of delay. In case of loss or damage to original property documents (in part or full), the RE must assist the borrower in obtaining duplicate/certified copies, bear all associated costs, AND pay ₹5,000/day compensation after an additional 30-day period (i.e., after 60 days total). This compensation is without prejudice to the borrower's rights to receive any other compensation under applicable law."
+    }
+  ]
+}

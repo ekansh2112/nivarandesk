@@ -414,7 +414,7 @@ async def _retrieve(
 
     embedding = None
     settings = _settings(request)
-    if settings.has_llm:
+    if settings.has_embeddings:
         try:
             from backend.rag.embed import embed_query
 

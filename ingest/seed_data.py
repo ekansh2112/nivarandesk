@@ -1060,6 +1060,119 @@ SEED_DOCUMENTS: list[dict[str, Any]] = [
         ],
     ),
 
+    _doc(
+        regulator="RBI",
+        circular_no="DoR.AUT.REC.No.27/24.01.041/2022-23",
+        title="Master Direction – Credit Card and Debit Card – Issuance and Conduct Directions, 2022 (Updated March 07, 2024; RBI/2022-23/92 & RBI/2023-24/132)",
+        source_url="https://www.rbi.org.in/scripts/FS_Notification.aspx?Id=12620",
+        effective_from="2022-07-01",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Para 8(a)–(c) — Closure of Credit Card within 7 Working Days and ₹500/Calendar Day Penalty",
+                "page_no": 8,
+                "content": (
+                    "RBI Master Direction RBI/2022-23/92 (DoR.AUT.REC.No.27/24.01.041/2022-23 dated "
+                    "April 21, 2022, updated March 07, 2024 via DOR.RAUG.AUT.REC.No.81/24.01.041/2023-24), "
+                    "Para 8(a): Any request for closure of a credit card shall be honoured within "
+                    "seven working days by the credit card-issuer, subject to payment of all dues by "
+                    "the cardholder. Subsequent to closure, the cardholder shall be immediately "
+                    "notified through email, SMS, etc. Card-issuers must provide multiple closure "
+                    "channels (helpline, dedicated email-id, IVR, prominently visible website link, "
+                    "internet banking, mobile app) and shall not insist on sending a closure request "
+                    "through post or any mode that delays receipt. Failure by the card-issuer to "
+                    "complete closure within seven working days results in a mandatory penalty of "
+                    "₹500 per calendar day of delay payable to the cardholder till closure, provided "
+                    "there is no outstanding in the account. Para 8(b): Inactive cards unused for "
+                    "over one year must be closed after 30-day intimation and updated with CICs "
+                    "within 30 days. Para 8(c): Any credit balance after closure must be transferred "
+                    "to the cardholder's bank account."
+                ),
+            },
+            {
+                "section_ref": "Para 6(a)(iv), 6(a)(vi)–(vii) & Para 11 — Unsolicited Credit Cards, Explicit Consent & Twice-Charges Penalty",
+                "page_no": 6,
+                "content": (
+                    "RBI Master Direction DoR.AUT.REC.No.27/24.01.041/2022-23 (updated March 07, 2024), "
+                    "Para 6(a)(iv): The issue of unsolicited credit cards or upgradation of existing "
+                    "cards without the explicit consent of the recipient is strictly prohibited. If "
+                    "an unsolicited card is issued or upgraded and activated without explicit consent "
+                    "and billed, the card-issuer must reverse the charges forthwith and pay a penalty "
+                    "without demur amounting to twice the value of the charges reversed; the recipient "
+                    "may also approach the RBI Ombudsman for compensation for loss of time, expenses, "
+                    "harassment, and mental anguish. Para 6(a)(vi)–(vii): If a card is not activated "
+                    "for more than 30 days from issuance, the issuer must seek OTP-based confirmation "
+                    "and close the card at zero cost within 7 working days if consent is not given; "
+                    "no credit information shall be reported to CICs prior to activation. Para 11(a)–(b): "
+                    "Unsolicited credit facilities, unilateral card upgrades, or credit-limit "
+                    "enhancements without explicit consent are prohibited."
+                ),
+            },
+            {
+                "section_ref": "Para 10(b), 10(d) & Para 12(b) — Credit Card Billing Disputes, Fraud Charges & CIC Default Reporting",
+                "page_no": 10,
+                "content": (
+                    "RBI Master Direction DoR.AUT.REC.No.27/24.01.041/2022-23 (updated March 07, 2024), "
+                    "Para 10(b): Card-issuers shall ensure wrong bills are not raised. Where a "
+                    "cardholder protests any bill, the card-issuer shall provide explanation and, "
+                    "wherever applicable, documentary evidence within a maximum period of 30 days "
+                    "from the date of complaint. Para 10(d): No charges shall be levied on "
+                    "transactions disputed as fraud by the cardholder until the dispute is resolved. "
+                    "Para 12(b): Before reporting default status of a cardholder to a Credit "
+                    "Information Company (CIC), the card-issuer must adhere to its Board-approved "
+                    "procedure and intimate the cardholder prior to reporting; disclosure of default "
+                    "shall not be made while a dispute is pending. After settlement of dues, the "
+                    "card-issuer shall update the status with the CIC within 30 days."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DoR.MCS.REC.38/01.01.001/2023-24",
+        title="Responsible Lending Conduct – Release of Movable / Immovable Property Documents on Repayment / Settlement of Personal Loans (RBI/2023-24/60)",
+        source_url="https://www.rbi.org.in/Scripts/BS_ViewMasCirculardetails.aspx?id=12535",
+        effective_from="2023-12-01",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Paras 2–5 — Mandatory 30-Day Release of Original Property Documents & Charge Satisfaction",
+                "page_no": 1,
+                "content": (
+                    "RBI Circular RBI/2023-24/60 (DoR.MCS.REC.38/01.01.001/2023-24 dated September "
+                    "13, 2023, applicable to releases due on or after December 1, 2023), Paras 2–5: "
+                    "Regulated Entities (Commercial Banks, NBFCs, HFCs, RRBs, Co-operative Banks, "
+                    "ARCs) shall release all original movable / immovable property documents (such as "
+                    "title deeds, sale deeds, mortgage deeds) and remove charges registered with any "
+                    "registry within 30 days after full repayment or settlement of the loan account. "
+                    "The borrower shall be given the option to collect original property documents "
+                    "either from the servicing branch/banking outlet or any other office of the RE "
+                    "where the documents are available, as per the borrower's preference. The timeline "
+                    "and place of return must be mentioned in loan sanction letters, and REs must "
+                    "display a clear procedure on their website for returning documents to legal "
+                    "heirs in case of borrower demise."
+                ),
+            },
+            {
+                "section_ref": "Paras 6–8 — ₹5,000/Day Compensation for Delay and Loss/Damage Replacement Assistance",
+                "page_no": 2,
+                "content": (
+                    "RBI Circular RBI/2023-24/60 (DoR.MCS.REC.38/01.01.001/2023-24), Paras 6–8: "
+                    "In case of delay in releasing original movable / immovable property documents "
+                    "or failing to file the charge satisfaction form with the relevant registry "
+                    "beyond 30 days after full repayment/settlement of the loan, the RE must "
+                    "communicate the reasons for delay to the borrower. Where the delay is "
+                    "attributable to the RE, the RE shall compensate the borrower at the rate of "
+                    "₹5,000 for each day of delay. In case of loss or damage to original property "
+                    "documents (in part or full), the RE must assist the borrower in obtaining "
+                    "duplicate/certified copies, bear all associated costs, AND pay ₹5,000/day "
+                    "compensation after an additional 30-day period (i.e., after 60 days total). "
+                    "This compensation is without prejudice to the borrower's rights to receive any "
+                    "other compensation under applicable law."
+                ),
+            },
+        ],
+    ),
 ]
 
 

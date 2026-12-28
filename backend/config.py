@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     monthly_llm_budget_inr: float | None = Field(default=None, alias="MONTHLY_LLM_BUDGET_INR")
 
     gemini_api_key: str | None = None
+    gemini_api_keys: str | None = None
+    gemini_embedding_fallback_key: str | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = 768
@@ -51,7 +53,7 @@ class Settings(BaseSettings):
     flash_lite_output_usd_per_m: float = 2.50
     embed_usd_per_m: float = 0.15
 
-    @field_validator("gemini_api_key", mode="before")
+    @field_validator("gemini_api_key", "gemini_api_keys", "gemini_embedding_fallback_key", mode="before")
     @classmethod
     def empty_key_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -69,8 +71,30 @@ class Settings(BaseSettings):
         return float(self.monthly_budget_inr)
 
     @property
+    def embedding_api_keys(self) -> list[str]:
+        """Deduplicated ordered list of Gemini keys for embedding failover."""
+        raw: list[str] = []
+        if self.gemini_api_key:
+            raw.append(self.gemini_api_key.strip())
+        if self.gemini_api_keys:
+            raw.extend(k.strip() for k in self.gemini_api_keys.split(",") if k.strip())
+        if self.gemini_embedding_fallback_key:
+            raw.append(self.gemini_embedding_fallback_key.strip())
+        seen: set[str] = set()
+        out: list[str] = []
+        for key in raw:
+            if key and key not in seen:
+                seen.add(key)
+                out.append(key)
+        return out
+
+    @property
     def has_llm(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def has_embeddings(self) -> bool:
+        return bool(self.embedding_api_keys)
 
     def token_cost_inr(self, input_tokens: int, output_tokens: int) -> float:
         inr = (
