@@ -5,6 +5,7 @@ All dates are exclusive of LLM reasoning. Boundary days (19/20/21) are unit-test
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from backend.gates.types import GateRequest, GateResult
@@ -21,6 +22,19 @@ FAQ_URL = "https://www.epfo.gov.in/faq-epfo/"
 FORM19_URL = "https://www.epfo.gov.in/faq-epfo/"
 
 SCHEME = "EPFO-CHARTER"
+
+_CLOSED_EST_RE = re.compile(
+    r"\b(closed\s*(?:company|startup|establishment|employer|firm)|"
+    r"company\s*(?:is\s*)?(?:closed|shut\s*down|defunct|wound\s*up|liquidated)|"
+    r"startup\s*(?:that\s*)?(?:closed|shut\s*down|shut)|"
+    r"employer\s*(?:is\s*)?(?:closed|shut\s*down|uncooperative|untraceable|absconding)|"
+    r"nobody\s*left\s*to\s*approve|shut\s*down|defunct\s*(?:company|employer|establishment))\b",
+    re.IGNORECASE,
+)
+
+
+def _is_closed_establishment(req: GateRequest) -> bool:
+    return bool(_CLOSED_EST_RE.search(req.summary or ""))
 
 
 def _base(**kwargs: object) -> GateResult:
@@ -40,6 +54,43 @@ def _base(**kwargs: object) -> GateResult:
 
 
 def evaluate_epfo(req: GateRequest, today: date) -> GateResult:
+    closed_est = _is_closed_establishment(req)
+    if closed_est and (
+        req.father_name_mismatch
+        or req.kyc_seeded is False
+        or req.doe_present is False
+    ):
+        return _base(
+            status="eligible",
+            eligible_now=True,
+            reason_code="CLOSED_ESTABLISHMENT_FIELD_OFFICE",
+            reason=(
+                "Your previous establishment is closed/shut down, so you cannot obtain online "
+                "employer approval for a Joint Declaration, KYC, or Date of Exit. Under EPFO "
+                "Joint Declaration SOP v3.0 (31.07.2024) and EPFO FAQ Q.275–276, submit a "
+                "physical Joint Declaration and supporting documents attested by an authorised "
+                "official directly to the jurisdictional Regional PF Office (RPFC) for field-"
+                "office / Enforcement Officer verification."
+            ),
+            rule_ref="EPFO Joint Declaration SOP v3.0 (31.07.2024); EPFO FAQ Q.275–276",
+            source_clause=(
+                "For closed or uncooperative establishments, submit a physical Joint Declaration "
+                "and attested KYC/service proof (Bank Manager, Gazetted Officer, Magistrate, or "
+                "Notary Public as applicable) directly to the jurisdictional EPFO Field Office "
+                "(RPFC) for verification through the Area Enforcement Officer."
+            ),
+            source_url=FAQ_URL,
+            portal_url=EPFIGMS_URL,
+            portal_name="Jurisdictional EPFO Field Office (RPFC) / EPFiGMS",
+            recommended_channel="EPFO_FIELD_OFFICE_CLOSED_EST",
+            next_action=(
+                "Submit a physical Joint Declaration (for Date of Exit and/or profile correction) "
+                "with attested identity & service proofs (relieving letter, salary slips, Form 16, "
+                "Aadhaar/PAN) attested by an authorised official (e.g. Bank Manager / Gazetted "
+                "Officer / Magistrate) directly to the jurisdictional RPFC, and track via EPFiGMS."
+            ),
+        )
+
     if req.father_name_mismatch:
         return _base(
             status="prerequisite_missing",

@@ -1,0 +1,28 @@
+{
+  "regulator": "RBI",
+  "circular_no": "DBR.No.Leg.BC.78/09.07.005/2017-18",
+  "title": "Customer Protection – Limiting Liability of Customers in Unauthorised Electronic Banking Transactions (RBI/2017-18/15)",
+  "source_url": "https://rbikehtahai.rbi.org.in/limit-your-loss-circular.html",
+  "effective_from": "2017-07-06",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Para 6 — Zero Liability of a Customer",
+      "page_no": 2,
+      "content": "RBI Circular RBI/2017-18/15 (DBR.No.Leg.BC.78/09.07.005/2017-18 dated July 6, 2017) Para 6 (Zero Liability): A customer is entitled to ZERO liability where an unauthorised electronic banking transaction (UPI, IMPS, NEFT, internet/mobile banking, debit/credit card) occurs due to: (i) contributory fraud, negligence, or deficiency on the part of the bank (irrespective of whether reported by the customer); or (ii) a third-party breach where the deficiency lies neither with the bank nor with the customer, and the customer notifies the bank within three (3) working days of receiving the communication from the bank regarding the unauthorised transaction."
+    },
+    {
+      "section_ref": "Para 7–8 — Limited Liability (4–7 working days)",
+      "page_no": 3,
+      "content": "DBR.No.Leg.BC.78/09.07.005/2017-18 Para 7–8 (Limited Liability): Where the loss is due to customer negligence (such as sharing payment credentials/OTP), the customer bears the loss until reporting; any loss occurring AFTER reporting the unauthorised transaction shall be borne by the bank. In a third-party breach reported within 4 to 7 working days, per-transaction customer liability is capped at the transaction value or Table 1 limit whichever is lower: ₹5,000 for BSBD accounts, ₹10,000 for regular savings accounts, PPIs and credit cards with limit up to ₹5 lakh, and ₹25,000 for credit cards with limit above ₹5 lakh. Beyond 7 working days, liability is governed by the bank's Board-approved policy."
+    },
+    {
+      "section_ref": "Para 9–12 — Shadow Reversal (T+10), 90-Day Resolution & Burden of Proof",
+      "page_no": 4,
+      "content": "DBR.No.Leg.BC.78/09.07.005/2017-18 Para 9: On notification by the customer, the bank shall credit (shadow reversal) the unauthorised amount to the customer's account within 10 working days from notification without waiting for insurance claim settlement, value-dated to the transaction date. Para 10: The bank must resolve the complaint and establish customer liability, if any, within 90 days of receipt of the complaint; if unable to resolve within 90 days, compensation under Paras 6–9 must be paid, and the customer must suffer no loss of interest (debit/SB) or additional interest burden (credit card). Para 12 (Burden of Proof): The burden of proving customer liability in case of unauthorised electronic banking transactions shall lie strictly on the bank."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "regulator": "RBI",
+  "circular_no": "DoR.FIN.REC.48/20.16.003/2023-24",
+  "title": "Framework for Compensation to Customers for Delayed Updation/Rectification of Credit Information (RBI/2023-24/72)",
+  "source_url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12554",
+  "effective_from": "2023-10-26",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Para 2(a)–(e) — 30-Day Rectification Window (21+9 Days) & ₹100/day Compensation",
+      "page_no": 1,
+      "content": "RBI Circular RBI/2023-24/72 (DoR.FIN.REC.48/20.16.003/2023-24 dated October 26, 2023) on Credit Information Companies (CIBIL, Experian, Equifax, CRIF High Mark) and Credit Institutions (banks/NBFCs): Under Para 2(a), complainants are entitled to compensation of ₹100 per calendar day if a credit-report rectification complaint (such as a closed credit card or paid loan wrongly showing as overdue, settled, or written-off despite NOC/closure) is not resolved within 30 calendar days from initial filing with a CI or CIC. Under Section 21(3) of CICRA, 2005 and Rule 20(3)(c) of CIC Rules, 2006, the Credit Institution (bank/NBFC) has 21 calendar days to forward corrected credit information to the CIC, and the CIC has the remaining 9 calendar days to update the report. Under Para 2(b)–(c), the defaulting CI or CIC must pay ₹100/day compensation for delay beyond 30 calendar days. Under Para 2(d), reasons must be communicated if a correction request is rejected."
+    }
+  ]
+}

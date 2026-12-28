@@ -6,6 +6,7 @@ from datetime import date
 
 from backend.gates.epfo import evaluate_epfo
 from backend.gates.rbi import evaluate_rbi
+from backend.gates.scope import detect_out_of_scope
 from backend.gates.types import GateRequest, GateResult
 
 DISCLAIMER = (
@@ -16,6 +17,10 @@ DISCLAIMER = (
 
 def evaluate_gate(req: GateRequest, *, today: date | None = None) -> GateResult:
     as_of = today or req.today or date.today()
+    oos = detect_out_of_scope(req)
+    if oos is not None:
+        oos.disclaimer = DISCLAIMER
+        return oos
     if req.track == "EPFO":
         result = evaluate_epfo(req, as_of)
     elif req.track == "RBI":

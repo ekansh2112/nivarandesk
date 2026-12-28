@@ -721,6 +721,345 @@ SEED_DOCUMENTS: list[dict[str, Any]] = [
             }
         ],
     ),
+    # --- Phase 1 Substantive Corpus Expansion (verified official RBI & EPFO circulars) ---
+    _doc(
+        regulator="RBI",
+        circular_no="RB-IOS-2026-APPEALS",
+        title="Reserve Bank - Integrated Ombudsman Scheme, 2026 — Clauses 15, 16 and 17 (Award, Rejection, Appeal to Appellate Authority)",
+        source_url=SCHEME_2026,
+        effective_from="2026-07-01",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Clause 15 — Award by the RBI Ombudsman",
+                "page_no": 13,
+                "content": (
+                    "RB-IOS, 2026 Clause 15 (Award by the RBI Ombudsman): Unless the complaint is "
+                    "rejected under Clause 16, the RBI Ombudsman shall pass an Award in the event of "
+                    "(a) non-furnishing of documents or information by the Regulated Entity under "
+                    "Clause 14(3), or (b) the matter not getting resolved under Clause 14(8) based on "
+                    "the documents and material placed before the RBI Ombudsman, after giving a "
+                    "reasonable opportunity of being heard (oral or in writing) to both parties. "
+                    "Under Clause 15(4), the Award lapses unless the Complainant furnishes a letter of "
+                    "acceptance in full and final settlement within 30 days of receipt of the Award, "
+                    "provided that no such acceptance is required if the Complainant files an appeal "
+                    "under Clause 17(3). Under Clause 15(5), the Regulated Entity must comply or "
+                    "appeal within 30 days of receiving the Complainant's acceptance letter."
+                ),
+            },
+            {
+                "section_ref": "Clause 16 — Rejection of a Complaint",
+                "page_no": 14,
+                "content": (
+                    "RB-IOS, 2026 Clause 16 (Rejection of a Complaint): Under Clause 16(1), the RBI "
+                    "Ombudsman or Deputy Ombudsman may reject a complaint at any stage if (a) it is "
+                    "non-maintainable under Clause 10, (b) it does not indicate deficiency in service, "
+                    "or (c) a case on the same cause of action is filed before any Court, Tribunal, "
+                    "or Arbitrator. Under Clause 16(2), the RBI Ombudsman may reject a complaint if "
+                    "(a) there is no deficiency in service, (b) consequential loss compensation sought "
+                    "exceeds Clause 8(3) limits, (c) not pursued with reasonable diligence, (d) without "
+                    "sufficient cause, (e) requires elaborate documentary and oral evidence, or (f) no "
+                    "financial loss, damage, or inconvenience was caused."
+                ),
+            },
+            {
+                "section_ref": "Clause 17 — Appeal before the Appellate Authority",
+                "page_no": 15,
+                "content": (
+                    "RB-IOS, 2026 Clause 17 (Appeal before the Appellate Authority): Under Clause "
+                    "17(3), a Complainant aggrieved by an Award under Clause 15(1) (or an appealable "
+                    "rejection order under Clause 16) may prefer an appeal before the Appellate "
+                    "Authority (Executive Director in charge of Consumer Education and Protection "
+                    "Department, RBI) within 30 days of the date of receipt of the Award/order, "
+                    "through the RBI CMS portal (https://cms.rbi.org.in) or CRPC. The Appellate "
+                    "Authority may, if satisfied that the Complainant had sufficient cause for not "
+                    "filing within 30 days, allow a further extension not exceeding 30 days. Under "
+                    "Clause 17(5), the Appellate Authority may dismiss the appeal, set aside or modify "
+                    "the Award, or remand the matter to the RBI Ombudsman for fresh disposal. "
+                    "Important distinction: closures under Clause 14(8) (such as Clause 14(8)(d) "
+                    "closure on merits/objections) are NOT appealable as of right under Clause 17(3); "
+                    "however, RB-IOS does not bar the Complainant from approaching other legal forums "
+                    "such as the Consumer Commission or High Court, or representing to the Appellate "
+                    "Authority Secretariat if the closure misclassified an appealable rejection."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DBR.No.Leg.BC.78/09.07.005/2017-18",
+        title="Customer Protection – Limiting Liability of Customers in Unauthorised Electronic Banking Transactions (RBI/2017-18/15)",
+        source_url="https://rbikehtahai.rbi.org.in/limit-your-loss-circular.html",
+        effective_from="2017-07-06",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Para 6 — Zero Liability of a Customer",
+                "page_no": 2,
+                "content": (
+                    "RBI Circular RBI/2017-18/15 (DBR.No.Leg.BC.78/09.07.005/2017-18 dated July 6, "
+                    "2017) Para 6 (Zero Liability): A customer is entitled to ZERO liability where an "
+                    "unauthorised electronic banking transaction (UPI, IMPS, NEFT, internet/mobile "
+                    "banking, debit/credit card) occurs due to: (i) contributory fraud, negligence, or "
+                    "deficiency on the part of the bank (irrespective of whether reported by the "
+                    "customer); or (ii) a third-party breach where the deficiency lies neither with "
+                    "the bank nor with the customer, and the customer notifies the bank within three "
+                    "(3) working days of receiving the communication from the bank regarding the "
+                    "unauthorised transaction."
+                ),
+            },
+            {
+                "section_ref": "Para 7–8 — Limited Liability (4–7 working days)",
+                "page_no": 3,
+                "content": (
+                    "DBR.No.Leg.BC.78/09.07.005/2017-18 Para 7–8 (Limited Liability): Where the loss "
+                    "is due to customer negligence (such as sharing payment credentials/OTP), the "
+                    "customer bears the loss until reporting; any loss occurring AFTER reporting the "
+                    "unauthorised transaction shall be borne by the bank. In a third-party breach "
+                    "reported within 4 to 7 working days, per-transaction customer liability is capped "
+                    "at the transaction value or Table 1 limit whichever is lower: ₹5,000 for BSBD "
+                    "accounts, ₹10,000 for regular savings accounts, PPIs and credit cards with limit "
+                    "up to ₹5 lakh, and ₹25,000 for credit cards with limit above ₹5 lakh. Beyond 7 "
+                    "working days, liability is governed by the bank's Board-approved policy."
+                ),
+            },
+            {
+                "section_ref": "Para 9–12 — Shadow Reversal (T+10), 90-Day Resolution & Burden of Proof",
+                "page_no": 4,
+                "content": (
+                    "DBR.No.Leg.BC.78/09.07.005/2017-18 Para 9: On notification by the customer, the "
+                    "bank shall credit (shadow reversal) the unauthorised amount to the customer's "
+                    "account within 10 working days from notification without waiting for insurance "
+                    "claim settlement, value-dated to the transaction date. Para 10: The bank must "
+                    "resolve the complaint and establish customer liability, if any, within 90 days of "
+                    "receipt of the complaint; if unable to resolve within 90 days, compensation under "
+                    "Paras 6–9 must be paid, and the customer must suffer no loss of interest (debit/SB) "
+                    "or additional interest burden (credit card). Para 12 (Burden of Proof): The burden "
+                    "of proving customer liability in case of unauthorised electronic banking "
+                    "transactions shall lie strictly on the bank."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DPSS.CO.PD No.629/02.01.014/2019-20",
+        title="Harmonisation of Turn Around Time (TAT) and Customer Compensation for Failed Transactions (RBI/2019-20/67)",
+        source_url="https://www.rbi.org.in/scripts/FS_Notification.aspx?Id=11693",
+        effective_from="2019-09-20",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Annex Items 1–4 — Failed UPI, IMPS, ATM & Card Auto-Reversal TAT and ₹100/day Compensation",
+                "page_no": 2,
+                "content": (
+                    "RBI Circular RBI/2019-20/67 (DPSS.CO.PD No.629/02.01.014/2019-20 dated September "
+                    "20, 2019): Mandatory Turn Around Time (TAT) for proactive auto-reversal of failed "
+                    "transactions and automatic customer compensation of ₹100 per day of delay beyond "
+                    "TAT: (1) UPI fund transfer (account debited, beneficiary not credited): auto-reversal "
+                    "latest by T+1 day; ₹100/day compensation for delay beyond T+1 day. (2) UPI merchant "
+                    "payment (account debited, confirmation not received at merchant): auto-reversal "
+                    "within T+5 days; ₹100/day compensation beyond T+5 days. (3) IMPS (account debited, "
+                    "beneficiary not credited): auto-reversal latest by T+1 day; ₹100/day compensation "
+                    "beyond T+1 day. (4) ATM / Micro-ATM (debited, cash not dispensed) and PoS / Card "
+                    "Not Present e-commerce (debited, no merchant confirmation): auto-reversal within "
+                    "T+5 days; ₹100/day compensation beyond T+5 days. Compensation must be credited "
+                    "proactively without requiring a separate claim."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DoR.FIN.REC.48/20.16.003/2023-24",
+        title="Framework for Compensation to Customers for Delayed Updation/Rectification of Credit Information (RBI/2023-24/72)",
+        source_url="https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12554",
+        effective_from="2023-10-26",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Para 2(a)–(e) — 30-Day Rectification Window (21+9 Days) & ₹100/day Compensation",
+                "page_no": 1,
+                "content": (
+                    "RBI Circular RBI/2023-24/72 (DoR.FIN.REC.48/20.16.003/2023-24 dated October 26, "
+                    "2023) on Credit Information Companies (CIBIL, Experian, Equifax, CRIF High Mark) "
+                    "and Credit Institutions (banks/NBFCs): Under Para 2(a), complainants are entitled "
+                    "to compensation of ₹100 per calendar day if a credit-report rectification "
+                    "complaint (such as a closed credit card or paid loan wrongly showing as overdue, "
+                    "settled, or written-off despite NOC/closure) is not resolved within 30 calendar "
+                    "days from initial filing with a CI or CIC. Under Section 21(3) of CICRA, 2005 "
+                    "and Rule 20(3)(c) of CIC Rules, 2006, the Credit Institution (bank/NBFC) has 21 "
+                    "calendar days to forward corrected credit information to the CIC, and the CIC "
+                    "has the remaining 9 calendar days to update the report. Under Para 2(b)–(c), "
+                    "the defaulting CI or CIC must pay ₹100/day compensation for delay beyond 30 "
+                    "calendar days. Under Para 2(d), reasons must be communicated if a correction "
+                    "request is rejected."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DNBR.PD.CC.No.101/03.10.001/2019-20",
+        title="Levy of Foreclosure Charges / Pre-payment Penalty on Floating Rate Loans by NBFCs (RBI/2019-20/30)",
+        source_url="https://www.rbi.org.in/scripts/NotificationUser.aspx?Mode=0&Id=11647",
+        effective_from="2019-08-02",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Para 2 — Prohibition on Foreclosure / Pre-payment Penalty on Floating-Rate Individual Loans",
+                "page_no": 1,
+                "content": (
+                    "RBI Circular RBI/2019-20/30 (DNBR (PD) CC.No.101/03.10.001/2019-20 dated August "
+                    "2, 2019): NBFCs shall NOT charge foreclosure charges or pre-payment penalties on "
+                    "any floating-rate term loan sanctioned for purposes other than business to "
+                    "individual borrowers, with or without co-obligant(s). Any levy of foreclosure "
+                    "charges or pre-payment penalty on an individual borrower's non-business floating-"
+                    "rate loan by an NBFC violates RBI directions and constitutes a deficiency in "
+                    "service maintainable before the RBI Ombudsman under RB-IOS, 2026."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="RBI",
+        circular_no="DOR.ORG.REC.65/21.04.158/2022-23",
+        title="Outsourcing of Financial Services – Responsibilities of Regulated Entities Employing Recovery Agents (RBI/2022-23/108)",
+        source_url="https://rbidocs.rbi.org.in/rdocs/notification/PDFs/NT1085404663A577943BBB344A37057621C17.PDF",
+        effective_from="2022-08-12",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Para 2 — Prohibited Recovery Agent Conduct & Calling Hours (8:00 AM – 7:00 PM)",
+                "page_no": 1,
+                "content": (
+                    "RBI Circular RBI/2022-23/108 (DOR.ORG.REC.65/21.04.158/2022-23 dated August 12, "
+                    "2022): Regulated Entities (banks, NBFCs, HFCs, ARCs) bear ultimate responsibility "
+                    "for the actions of their recovery agents. REs shall strictly ensure that they or "
+                    "their recovery agents do NOT resort to intimidation or harassment of any kind, "
+                    "verbal or physical, against any person in debt collection efforts, including: "
+                    "(a) acts intended to humiliate publicly or intrude upon the privacy of the "
+                    "debtor's family members, relatives, referees, and friends; (b) sending "
+                    "inappropriate messages on mobile or social media; (c) making threatening or "
+                    "anonymous calls; (d) persistently calling the borrower; (e) calling the borrower "
+                    "before 8:00 a.m. or after 7:00 p.m. for recovery of overdue loans; or (f) making "
+                    "false and misleading representations. Violations are maintainable before the RBI "
+                    "Ombudsman with compensation up to ₹3 lakh for harassment/mental anguish under "
+                    "RB-IOS 2026 Clause 8(3)."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="EPFO",
+        circular_no="EPFO-EPS-1995-CEILING-RECTIFICATION",
+        title="EPS 1995 Membership ₹15,000 Wage Ceiling (G.S.R. 609(E), w.e.f. 01.09.2014), Erroneous EPS Contribution Rectification & Annexure K",
+        source_url=PENSION_MANUAL,
+        effective_from="2014-09-01",
+        status="active",
+        sections=[
+            {
+                "section_ref": "EPS 1995 Para 6A / G.S.R. 609(E) — ₹15,000 Statutory Wage Ceiling",
+                "page_no": 1,
+                "content": (
+                    "Under the Employees' Pension (Amendment) Scheme, 2014 (G.S.R. 609(E), effective "
+                    "01.09.2014), an employee joining EPF for the first time on or after 1 September "
+                    "2014 with monthly PF wages (basic + DA) exceeding ₹15,000 is NOT eligible to "
+                    "become a member of the Employees' Pension Scheme, 1995 (EPS-95). The entire "
+                    "employer contribution (12% of PF wages) must be remitted to the EPF account "
+                    "(Account No. 1) rather than diverting 8.33% to EPS (Account No. 10)."
+                ),
+            },
+            {
+                "section_ref": "Erroneous EPS Contribution Rectification & Annexure K Verification",
+                "page_no": 2,
+                "content": (
+                    "Where an employer erroneously remitted 8.33% EPS contributions for a non-EPS "
+                    "member (joined on/after 01.09.2014 with basic pay > ₹15,000), EPFO rejects "
+                    "Form 19 / Form 13 transfer claims until the erroneous EPS contributions are "
+                    "rectified. Rectification requires the concerned employer to submit a revised "
+                    "Form 3A / ECR clarification and request diversion of the erroneously credited "
+                    "EPS amount (Account No. 10) into the member's EPF account (Account No. 1) with "
+                    "interest at the concerned Regional PF Office (RPFC). For past PF transfers, "
+                    "Annexure K (Transfer Certificate) generated by the transferor RPFO confirms "
+                    "whether EPS membership/service was transferred; if Annexure K is unavailable on "
+                    "the Member Portal, the member can request a certified copy via EPFiGMS or an "
+                    "RTI application under Section 6(1) to the transferor Regional PF Office."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="EPFO",
+        circular_no="EPFO-JD-SOP-V3-2024",
+        title="EPFO Standard Operating Procedure for Joint Declaration (Version 3.0, dated 31.07.2024) — Overlapping Service & Closed Establishments",
+        source_url="https://www.epfindia.gov.in/site_en/circulars.php",
+        effective_from="2024-07-31",
+        status="active",
+        sections=[
+            {
+                "section_ref": "JD SOP v3.0 — Date of Joining / Date of Exit & Overlapping Service Correction",
+                "page_no": 1,
+                "content": (
+                    "EPFO Joint Declaration SOP (Version 3.0, dated 31.07.2024): When a Form 13 "
+                    "PF transfer or Form 19 claim is rejected due to overlapping service dates "
+                    "(where the Date of Exit of the previous employer overlaps with the Date of "
+                    "Joining of the next employer), the member must correct the erroneous Date of "
+                    "Joining (DoJ) or Date of Exit (DoE) via an online Joint Declaration on the "
+                    "EPFO Member Portal (Manage -> Joint Declaration) supported by documentary proof "
+                    "(relieving letter, experience letter, appointment letter, Form 16, or salary slips). "
+                    "Once digitally approved by the concerned employer and verified by the EPFO field "
+                    "office, the member can re-submit Form 13 transfer or Form 19 claim."
+                ),
+            },
+            {
+                "section_ref": "JD SOP v3.0 — Closed or Uncooperative Establishment Verification Path",
+                "page_no": 2,
+                "content": (
+                    "EPFO Joint Declaration SOP (Version 3.0) & FAQ Q.275–276 (Closed / Uncooperative "
+                    "Establishments): Where the establishment is closed, shut down, untraceable, or "
+                    "the employer is uncooperative and will not approve a Joint Declaration or Date "
+                    "of Exit online, the member CANNOT be forced to route the request through the "
+                    "defunct employer. Instead, the member may submit a physical Joint Declaration "
+                    "and supporting service/KYC documents attested by an authorised official listed in "
+                    "the SOP (Bank Manager, Gazetted Officer, Magistrate, MP/MLA, or Notary Public as "
+                    "applicable) directly to the jurisdictional Regional PF Commissioner (RPFC) / "
+                    "EPFO Field Office, requesting verification through the Area Enforcement Officer "
+                    "(EO) / Inspector under Part B SOP and updating of Date of Exit / member profile."
+                ),
+            },
+        ],
+    ),
+    _doc(
+        regulator="EPFO",
+        circular_no="EPFO-BANK-KYC-MISMATCH-REJECTION",
+        title="EPFO Guidance — Form 19 / Form 31 Claim Rejections due to Bank Account, IFSC, or Name Mismatch",
+        source_url=EPFO_FAQ,
+        effective_from="2024-01-01",
+        status="active",
+        sections=[
+            {
+                "section_ref": "Bank / Name Mismatch Claim Rejection — Root Causes, Re-seeding & Speaking Order",
+                "page_no": 1,
+                "content": (
+                    "When an EPFO Form 19 (final PF withdrawal) or Form 31 (advance) claim is "
+                    "rejected citing 'bank details mismatch', 'name mismatch', or 'cancelled cheque "
+                    "not clear / bank account name differs from UAN', the member should first verify: "
+                    "(1) exact spelling and order of name in UAN vs. Aadhaar vs. bank passbook/cheque "
+                    "(including initials/middle name); (2) that the bank account is seeded and "
+                    "digitally approved by the bank and employer under Manage -> KYC on the Member "
+                    "Portal; (3) correct active IFSC code (especially after bank mergers) and that "
+                    "the uploaded cheque/passbook clearly displays the member's name, account number, "
+                    "and IFSC. If there is a genuine demographic or bank mismatch, correct it via "
+                    "KYC re-seeding or Joint Declaration and re-file. If Aadhaar and bank KYC are "
+                    "already verified and identical to UAN records yet the claim was arbitrarily "
+                    "rejected without specifics, file an EPFiGMS grievance demanding a reasoned "
+                    "speaking order identifying the exact field mismatch and immediate re-processing."
+                ),
+            },
+        ],
+    ),
+
 ]
 
 

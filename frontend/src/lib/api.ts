@@ -94,6 +94,14 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
+    if (res.status === 429) {
+      const retryAfter = res.headers.get("Retry-After");
+      const waitHint = retryAfter ? ` Please retry in about ${retryAfter}s.` : " Please wait a moment and try again.";
+      throw new Error(`High traffic / rate limit reached.${waitHint}`);
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error("Server is waking up on free tier — please click again in 10–15 seconds.");
+    }
     let detail = res.statusText;
     try {
       const body = (await res.json()) as { detail?: string };

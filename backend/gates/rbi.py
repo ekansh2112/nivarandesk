@@ -6,6 +6,7 @@ before that date (and appeals/awards under the 2021 scheme) remain on RB-IOS, 20
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from backend.gates.types import GateRequest, GateResult
@@ -21,6 +22,13 @@ FAQ_2026_URL = "https://m.rbi.org.in/commonperson/English/Scripts/FAQs.aspx?Id=3
 CRPC_EMAIL = "crpc@rbi.org.in"
 
 NOT_COVERED = frozenset({"hfc", "other"})
+_APPEAL_INTENT_RE = re.compile(
+    r"\b(appeal|appellate\s*authority|clause\s*17|clause\s*16|clause\s*15|"
+    r"14\(8\)|ombudsman\s*(?:closed|rejected|award|order|decision)|"
+    r"disagree\s+with\s+the\s+(?:decision|closure|award)|challenge\s+the\s+(?:award|closure|order))\b",
+    re.IGNORECASE,
+)
+_CLAUSE_14_8_RE = re.compile(r"\b14\s*\(\s*8\s*\)", re.IGNORECASE)
 
 
 def applicable_scheme(filing_date: date) -> str:
@@ -72,7 +80,68 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
             ),
         )
 
-    if req.already_at_ombudsman:
+    wants_appeal = bool(_APPEAL_INTENT_RE.search(req.summary or ""))
+    if req.already_at_ombudsman or (wants_appeal and re.search(r"\bombudsman\b", req.summary or "", re.IGNORECASE)):
+        if wants_appeal:
+            is_14_8 = bool(_CLAUSE_14_8_RE.search(req.summary or ""))
+            if is_14_8:
+                return _base(
+                    scheme,
+                    status="eligible",
+                    eligible_now=True,
+                    reason_code="OMBUDSMAN_APPEAL_CLAUSE_14_8",
+                    reason=(
+                        "Under RB-IOS, 2026 Clause 17(3), a formal appeal to the Appellate Authority "
+                        "lies within 30 days (extendable up to 30 days on sufficient cause) against "
+                        "an Award under Clause 15(1) or an appealable rejection order under Clause 16. "
+                        "A closure under Clause 14(8) (including Clause 14(8)(d)) is NOT appealable "
+                        "as of right under Clause 17(3); however, you can submit a representation to "
+                        "the Appellate Authority Secretariat / CRPC if the closure misclassified an "
+                        "appealable rejection, or pursue alternate legal remedies (Consumer Commission "
+                        "or High Court writ), which RB-IOS does not bar."
+                    ),
+                    rule_ref="RB-IOS 2026 Clauses 14(8), 15, 16, 17(3)",
+                    source_clause=(
+                        "Clause 17(3): The Complainant may, aggrieved by an Award under clause 15(1), "
+                        "within 30 days of the date of receipt of the Award, prefer an appeal before "
+                        "the Appellate Authority (extendable by up to 30 days on sufficient cause)."
+                    ),
+                    portal_name="RBI CMS (Appellate Authority) / Alternate Legal Forum",
+                    recommended_channel="RBI_APPELLATE_AUTHORITY",
+                    next_action=(
+                        "Verify whether your order is a Clause 15 Award / Clause 16 rejection "
+                        "(appealable within 30 days on https://cms.rbi.org.in under Clause 17(3)) "
+                        "or a non-appealable Clause 14(8)(d) closure; if Clause 14(8)(d), file a "
+                        "representation to the Appellate Authority Secretariat / CRPC within 30 days "
+                        "pointing out any misclassification, or approach the Consumer Commission."
+                    ),
+                )
+            return _base(
+                scheme,
+                status="eligible",
+                eligible_now=True,
+                reason_code="ELIGIBLE_FOR_APPELLATE_AUTHORITY",
+                reason=(
+                    "Under RB-IOS, 2026 Clause 17(3), a Complainant aggrieved by an RBI Ombudsman "
+                    "Award under Clause 15(1) (or an appealable rejection under Clause 16) may file "
+                    "an appeal before the Appellate Authority within 30 days of receipt of the order "
+                    "(extendable by up to 30 additional days on sufficient cause). Do NOT file a "
+                    "duplicate fresh complaint."
+                ),
+                rule_ref="RB-IOS 2026 Clause 17(3)",
+                source_clause=(
+                    "The Complainant may, aggrieved by an Award under clause 15(1), within 30 days "
+                    "of the date of receipt of the Award, prefer an appeal before the Appellate "
+                    "Authority (extendable by up to 30 days on sufficient cause)."
+                ),
+                portal_name="RBI CMS (Appellate Authority)",
+                recommended_channel="RBI_APPELLATE_AUTHORITY",
+                next_action=(
+                    "File an appeal before the Appellate Authority (Executive Director, CEPD, RBI) "
+                    "via https://cms.rbi.org.in within 30 days of receiving the Award/order, "
+                    "attaching the original CMS complaint number and order copy."
+                ),
+            )
         return _base(
             scheme,
             status="out_of_scope",

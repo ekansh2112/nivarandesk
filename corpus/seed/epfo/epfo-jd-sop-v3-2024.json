@@ -1,0 +1,23 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-JD-SOP-V3-2024",
+  "title": "EPFO Standard Operating Procedure for Joint Declaration (Version 3.0, dated 31.07.2024) — Overlapping Service & Closed Establishments",
+  "source_url": "https://www.epfindia.gov.in/site_en/circulars.php",
+  "effective_from": "2024-07-31",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "JD SOP v3.0 — Date of Joining / Date of Exit & Overlapping Service Correction",
+      "page_no": 1,
+      "content": "EPFO Joint Declaration SOP (Version 3.0, dated 31.07.2024): When a Form 13 PF transfer or Form 19 claim is rejected due to overlapping service dates (where the Date of Exit of the previous employer overlaps with the Date of Joining of the next employer), the member must correct the erroneous Date of Joining (DoJ) or Date of Exit (DoE) via an online Joint Declaration on the EPFO Member Portal (Manage -> Joint Declaration) supported by documentary proof (relieving letter, experience letter, appointment letter, Form 16, or salary slips). Once digitally approved by the concerned employer and verified by the EPFO field office, the member can re-submit Form 13 transfer or Form 19 claim."
+    },
+    {
+      "section_ref": "JD SOP v3.0 — Closed or Uncooperative Establishment Verification Path",
+      "page_no": 2,
+      "content": "EPFO Joint Declaration SOP (Version 3.0) & FAQ Q.275–276 (Closed / Uncooperative Establishments): Where the establishment is closed, shut down, untraceable, or the employer is uncooperative and will not approve a Joint Declaration or Date of Exit online, the member CANNOT be forced to route the request through the defunct employer. Instead, the member may submit a physical Joint Declaration and supporting service/KYC documents attested by an authorised official listed in the SOP (Bank Manager, Gazetted Officer, Magistrate, MP/MLA, or Notary Public as applicable) directly to the jurisdictional Regional PF Commissioner (RPFC) / EPFO Field Office, requesting verification through the Area Enforcement Officer (EO) / Inspector under Part B SOP and updating of Date of Exit / member profile."
+    }
+  ]
+}

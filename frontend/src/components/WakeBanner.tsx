@@ -6,36 +6,48 @@ export default function WakeBanner() {
 
   useEffect(() => {
     let cancelled = false;
-    setState("waking");
-    const started = Date.now();
-    pingHealth()
-      .then(() => {
+    let timer: number | undefined;
+    let attempt = 0;
+
+    async function probe() {
+      if (cancelled) return;
+      if (attempt === 0) setState("waking");
+      try {
+        await pingHealth();
+        if (!cancelled) setState("ready");
+      } catch {
         if (cancelled) return;
-        setState("ready");
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setState(Date.now() - started < 2000 ? "waking" : "error");
-        window.setTimeout(() => {
-          pingHealth()
-            .then(() => !cancelled && setState("ready"))
-            .catch(() => !cancelled && setState("error"));
-        }, 8000);
-      });
+        attempt += 1;
+        if (attempt <= 4) {
+          setState("waking");
+          timer = window.setTimeout(() => void probe(), 5000);
+        } else {
+          setState("error");
+        }
+      }
+    }
+
+    void probe();
     return () => {
       cancelled = true;
+      if (timer) window.clearTimeout(timer);
     };
   }, []);
 
   if (state === "ready" || state === "idle") return null;
   return (
     <div
-      className="mb-4 rounded-lg border border-teal/30 bg-teal/10 px-3 py-2 text-sm text-teal"
+      className="mb-4 flex items-center gap-2 rounded-lg border border-teal/30 bg-teal/10 px-3 py-2 text-sm text-teal"
       role="status"
     >
-      {state === "waking"
-        ? "Waking the free-tier server. This can take about a minute if it was asleep — your form is safe."
-        : "Could not reach the API yet. You can still fill the form; we will retry when you check eligibility."}
+      {state === "waking" && (
+        <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-teal" />
+      )}
+      <span>
+        {state === "waking"
+          ? "Waking up server (takes ~15–20s on first visit)... Your form is ready to fill."
+          : "Server is still warming up. You can fill the form — we will retry automatically when you submit."}
+      </span>
     </div>
   );
 }

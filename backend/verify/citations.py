@@ -10,6 +10,12 @@ from backend.rag.retrieve import RetrievedChunk
 CIRCULAR_PATTERNS = [
     re.compile(r"\bRB-IOS[,\s]*20(21|26)\b", re.IGNORECASE),
     re.compile(r"\bCEPD\.?\s*PRD\.?\s*No\.?\s*S?\d+\S*", re.IGNORECASE),
+    re.compile(r"\bDBR\.No\.Leg\.BC\.\d+/\S+", re.IGNORECASE),
+    re.compile(r"\bDPSS\.CO\.PD\s*No\.\d+/\S+", re.IGNORECASE),
+    re.compile(r"\bDoR\.FIN\.REC\.\d+/\S+", re.IGNORECASE),
+    re.compile(r"\bDNBR\s*(?:\(PD\)|\.PD)\s*CC\.No\.\d+/\S+", re.IGNORECASE),
+    re.compile(r"\bDOR\.ORG\.REC\.\d+/\S+", re.IGNORECASE),
+    re.compile(r"\bG\.S\.R\.\s*609\(E\)", re.IGNORECASE),
     re.compile(r"\bForm[- ]?(?:19|10C|10D|31|13|20|5-IF)\b", re.IGNORECASE),
     re.compile(r"\bClause\s+\d+(?:\([^)]+\))*", re.IGNORECASE),
     re.compile(r"\bPara(?:graph)?\s+\d+[A-Z]?\b", re.IGNORECASE),
@@ -91,8 +97,11 @@ def verify_citations(
     for mention in mentioned:
         key = mention.lower()
         if key.startswith("http"):
-            allowed_urls = {c.source_url.lower() for c in retrieved}
-            if key.rstrip(".,);") not in allowed_urls:
+            allowed_urls = {c.source_url.lower().rstrip("/") for c in retrieved}
+            for c in retrieved:
+                for u in URL_RE.findall(c.content):
+                    allowed_urls.add(u.lower().rstrip(".,);/"))
+            if key.rstrip(".,);/") not in allowed_urls:
                 unverified_mentions.append(mention)
             continue
         ok = any(
@@ -169,10 +178,13 @@ def _extract_mentions(draft: str) -> list[str]:
 
 
 def _url_scrubber(retrieved: list[RetrievedChunk]):
-    allowed = {c.source_url for c in retrieved}
+    allowed = {c.source_url.rstrip("/") for c in retrieved}
+    for c in retrieved:
+        for u in URL_RE.findall(c.content):
+            allowed.add(u.rstrip(".,);/"))
 
     def _sub(match: re.Match[str]) -> str:
         url = match.group(0).rstrip(".,);")
-        return url if url in allowed else ""
+        return match.group(0) if url.rstrip("/") in allowed else ""
 
     return _sub

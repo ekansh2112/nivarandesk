@@ -1,0 +1,18 @@
+{
+  "regulator": "RBI",
+  "circular_no": "DPSS.CO.PD No.629/02.01.014/2019-20",
+  "title": "Harmonisation of Turn Around Time (TAT) and Customer Compensation for Failed Transactions (RBI/2019-20/67)",
+  "source_url": "https://www.rbi.org.in/scripts/FS_Notification.aspx?Id=11693",
+  "effective_from": "2019-09-20",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Annex Items 1–4 — Failed UPI, IMPS, ATM & Card Auto-Reversal TAT and ₹100/day Compensation",
+      "page_no": 2,
+      "content": "RBI Circular RBI/2019-20/67 (DPSS.CO.PD No.629/02.01.014/2019-20 dated September 20, 2019): Mandatory Turn Around Time (TAT) for proactive auto-reversal of failed transactions and automatic customer compensation of ₹100 per day of delay beyond TAT: (1) UPI fund transfer (account debited, beneficiary not credited): auto-reversal latest by T+1 day; ₹100/day compensation for delay beyond T+1 day. (2) UPI merchant payment (account debited, confirmation not received at merchant): auto-reversal within T+5 days; ₹100/day compensation beyond T+5 days. (3) IMPS (account debited, beneficiary not credited): auto-reversal latest by T+1 day; ₹100/day compensation beyond T+1 day. (4) ATM / Micro-ATM (debited, cash not dispensed) and PoS / Card Not Present e-commerce (debited, no merchant confirmation): auto-reversal within T+5 days; ₹100/day compensation beyond T+5 days. Compensation must be credited proactively without requiring a separate claim."
+    }
+  ]
+}

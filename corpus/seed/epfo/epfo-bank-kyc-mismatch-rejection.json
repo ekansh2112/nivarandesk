@@ -1,0 +1,18 @@
+{
+  "regulator": "EPFO",
+  "circular_no": "EPFO-BANK-KYC-MISMATCH-REJECTION",
+  "title": "EPFO Guidance — Form 19 / Form 31 Claim Rejections due to Bank Account, IFSC, or Name Mismatch",
+  "source_url": "https://www.epfo.gov.in/faq-epfo/",
+  "effective_from": "2024-01-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Bank / Name Mismatch Claim Rejection — Root Causes, Re-seeding & Speaking Order",
+      "page_no": 1,
+      "content": "When an EPFO Form 19 (final PF withdrawal) or Form 31 (advance) claim is rejected citing 'bank details mismatch', 'name mismatch', or 'cancelled cheque not clear / bank account name differs from UAN', the member should first verify: (1) exact spelling and order of name in UAN vs. Aadhaar vs. bank passbook/cheque (including initials/middle name); (2) that the bank account is seeded and digitally approved by the bank and employer under Manage -> KYC on the Member Portal; (3) correct active IFSC code (especially after bank mergers) and that the uploaded cheque/passbook clearly displays the member's name, account number, and IFSC. If there is a genuine demographic or bank mismatch, correct it via KYC re-seeding or Joint Declaration and re-file. If Aadhaar and bank KYC are already verified and identical to UAN records yet the claim was arbitrarily rejected without specifics, file an EPFiGMS grievance demanding a reasoned speaking order identifying the exact field mismatch and immediate re-processing."
+    }
+  ]
+}

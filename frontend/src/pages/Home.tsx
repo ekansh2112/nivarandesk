@@ -40,6 +40,7 @@ export default function Home() {
   const [reply, setReply] = useState(false);
   const [replyDate, setReplyDate] = useState("");
   const [causeDate, setCauseDate] = useState("");
+  const [alreadyAtOmbudsman, setAlreadyAtOmbudsman] = useState(false);
 
   useEffect(() => {
     pingHealth().catch(() => undefined);
@@ -64,6 +65,7 @@ export default function Home() {
       base.bank_reply_received = reply;
       if (replyDate) base.bank_reply_date = replyDate;
       if (causeDate) base.cause_of_action_date = causeDate;
+      if (alreadyAtOmbudsman) base.already_at_ombudsman = true;
     }
     return base;
   }, [
@@ -81,6 +83,7 @@ export default function Home() {
     reply,
     replyDate,
     causeDate,
+    alreadyAtOmbudsman,
   ]);
 
   async function runGate() {
@@ -286,7 +289,7 @@ export default function Home() {
                 <option value="ppi">Prepaid / wallet</option>
                 <option value="cic">Credit information company</option>
                 <option value="hfc">Housing finance company</option>
-                <option value="other">Other</option>
+                <option value="other">Other (Insurance, Broker, Tax, etc.)</option>
               </select>
             </Field>
             <Field label="Date you complained to the bank / NBFC">
@@ -300,6 +303,14 @@ export default function Home() {
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={reply} onChange={(e) => setReply(e.target.checked)} />
               I have received a written reply
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={alreadyAtOmbudsman}
+                onChange={(e) => setAlreadyAtOmbudsman(e.target.checked)}
+              />
+              RBI Ombudsman already closed / passed an Award (Appeal under Clause 17)
             </label>
             {reply && (
               <Field label="Reply date">

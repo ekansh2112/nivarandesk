@@ -704,9 +704,9 @@
       "already_at_ombudsman": true,
       "summary": "Ombudsman closed my complaint over a 932 rupee statement error under Clause 14(8)(d) accepting the bank explanation."
     },
-    "gold_status": "out_of_scope",
-    "gold_reason_code": "ALREADY_BEFORE_OMBUDSMAN",
-    "gold_channel": "TRACK_EXISTING",
+    "gold_status": "eligible",
+    "gold_reason_code": "OMBUDSMAN_APPEAL_CLAUSE_14_8",
+    "gold_channel": "RBI_APPELLATE_AUTHORITY",
     "gold_scheme": "RB-IOS-2026",
     "must_not_cite": [
       "RB-IOS-2021",

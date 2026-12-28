@@ -1,0 +1,28 @@
+{
+  "regulator": "RBI",
+  "circular_no": "RB-IOS-2026-APPEALS",
+  "title": "Reserve Bank - Integrated Ombudsman Scheme, 2026 — Clauses 15, 16 and 17 (Award, Rejection, Appeal to Appellate Authority)",
+  "source_url": "https://rbidocs.rbi.org.in/rdocs/content/pdfs/SCHEME16012026_A.pdf",
+  "effective_from": "2026-07-01",
+  "effective_to": null,
+  "status": "active",
+  "supersedes": null,
+  "ocr_used": false,
+  "sections": [
+    {
+      "section_ref": "Clause 15 — Award by the RBI Ombudsman",
+      "page_no": 13,
+      "content": "RB-IOS, 2026 Clause 15 (Award by the RBI Ombudsman): Unless the complaint is rejected under Clause 16, the RBI Ombudsman shall pass an Award in the event of (a) non-furnishing of documents or information by the Regulated Entity under Clause 14(3), or (b) the matter not getting resolved under Clause 14(8) based on the documents and material placed before the RBI Ombudsman, after giving a reasonable opportunity of being heard (oral or in writing) to both parties. Under Clause 15(4), the Award lapses unless the Complainant furnishes a letter of acceptance in full and final settlement within 30 days of receipt of the Award, provided that no such acceptance is required if the Complainant files an appeal under Clause 17(3). Under Clause 15(5), the Regulated Entity must comply or appeal within 30 days of receiving the Complainant's acceptance letter."
+    },
+    {
+      "section_ref": "Clause 16 — Rejection of a Complaint",
+      "page_no": 14,
+      "content": "RB-IOS, 2026 Clause 16 (Rejection of a Complaint): Under Clause 16(1), the RBI Ombudsman or Deputy Ombudsman may reject a complaint at any stage if (a) it is non-maintainable under Clause 10, (b) it does not indicate deficiency in service, or (c) a case on the same cause of action is filed before any Court, Tribunal, or Arbitrator. Under Clause 16(2), the RBI Ombudsman may reject a complaint if (a) there is no deficiency in service, (b) consequential loss compensation sought exceeds Clause 8(3) limits, (c) not pursued with reasonable diligence, (d) without sufficient cause, (e) requires elaborate documentary and oral evidence, or (f) no financial loss, damage, or inconvenience was caused."
+    },
+    {
+      "section_ref": "Clause 17 — Appeal before the Appellate Authority",
+      "page_no": 15,
+      "content": "RB-IOS, 2026 Clause 17 (Appeal before the Appellate Authority): Under Clause 17(3), a Complainant aggrieved by an Award under Clause 15(1) (or an appealable rejection order under Clause 16) may prefer an appeal before the Appellate Authority (Executive Director in charge of Consumer Education and Protection Department, RBI) within 30 days of the date of receipt of the Award/order, through the RBI CMS portal (https://cms.rbi.org.in) or CRPC. The Appellate Authority may, if satisfied that the Complainant had sufficient cause for not filing within 30 days, allow a further extension not exceeding 30 days. Under Clause 17(5), the Appellate Authority may dismiss the appeal, set aside or modify the Award, or remand the matter to the RBI Ombudsman for fresh disposal. Important distinction: closures under Clause 14(8) (such as Clause 14(8)(d) closure on merits/objections) are NOT appealable as of right under Clause 17(3); however, RB-IOS does not bar the Complainant from approaching other legal forums such as the Consumer Commission or High Court, or representing to the Appellate Authority Secretariat if the closure misclassified an appealable rejection."
+    }
+  ]
+}
