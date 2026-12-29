@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     database_url: str | None = None
     credit_salt: str = "dev-only-change-me"
+    admin_token: str | None = None
     allowed_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,https://nivarandesk.pages.dev"
     )

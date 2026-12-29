@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
+from backend.analytics import track
+from backend.analytics.probe import retry_seen
 from backend.api.schemas import (
     CreditsOut,
     DraftIn,
@@ -43,6 +46,15 @@ from backend.verify.citations import Citation
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _gate_props(gate: Any) -> dict[str, Any]:
+    return {
+        "track": gate.track,
+        "status": gate.status,
+        "reason_code": gate.reason_code,
+        "recommended_channel": gate.recommended_channel,
+    }
 
 
 def _settings(request: Request) -> Settings:
@@ -165,6 +177,7 @@ async def gate_endpoint(
     chunks = await _retrieve(request, payload.track, summary, result, payload)
     citations = [_cite(c) for c in chunks[:5]]
     await increment_event(request.app.state.pool, "gate_check")
+    await track(request, "gate_completed", {**_gate_props(result), "source": "gate"})
     out = GateOut(
         **result.model_dump(),
         citations=citations,
@@ -193,6 +206,10 @@ async def draft_endpoint(
 
     req = GateRequest.model_validate(payload.model_dump())
     gate = evaluate_gate(req)
+    await track(request, "draft_requested", {"track": payload.track})
+    await track(request, "gate_completed", {**_gate_props(gate), "source": "draft"})
+    retry_seen.set(False)
+    started = time.perf_counter()
     summary = redacted_summary(payload.summary)
     chunks = await _retrieve(request, payload.track, summary, gate, payload)
 
@@ -219,6 +236,16 @@ async def draft_endpoint(
                 )
             except ProvidersExhausted as exc:
                 logger.warning("Draft not served: all drafting providers unavailable")
+                await track(
+                    request,
+                    "draft_failed",
+                    {
+                        "track": payload.track,
+                        "error_class": "providers_exhausted",
+                        "status_code": 429,
+                        "latency_ms": int((time.perf_counter() - started) * 1000),
+                    },
+                )
                 raise _busy() from exc
             except BudgetExceeded:
                 use_llm = False
@@ -257,6 +284,19 @@ async def draft_endpoint(
         ttl_seconds=86400,
     )
     await increment_event(request.app.state.pool, "pack_generated")
+    await track(
+        request,
+        "draft_succeeded",
+        {
+            "track": payload.track,
+            "status": gate.status,
+            "provider": pack.provider or ("deterministic" if not pack.llm_used else "unknown"),
+            "latency_ms": int((time.perf_counter() - started) * 1000),
+            "citations": len(pack.citations),
+            "validator_retry": bool(retry_seen.get()),
+            "llm_used": bool(pack.llm_used),
+        },
+    )
 
     credits_out = CreditsOut(
         period=snap.period,
@@ -299,14 +339,20 @@ async def followup_endpoint(
         request, "followup-d", settings.followup_ip_daily, DAILY_FOLLOWUP_LIMIT_MESSAGE
     )
     device_hash, ip_hash = _ids(request, x_device_id)
+    await track(request, "followup_requested")
+    retry_seen.set(False)
+    started = time.perf_counter()
     cached = await request.app.state.cache.get(f"pack:{payload.pack_id}")
     if not cached:
+        await track(request, "followup_failed", {"error_class": "pack_not_found", "status_code": 404})
         raise HTTPException(status_code=404, detail="Pack not found or expired (24h).")
     if cached.get("device_hash") != device_hash:
+        await track(request, "followup_failed", {"error_class": "wrong_device", "status_code": 403})
         raise HTTPException(status_code=403, detail="This pack belongs to another device.")
 
     decision = await request.app.state.credits.consume_followup(device_hash, ip_hash)
     if not decision.allowed:
+        await track(request, "followup_failed", {"error_class": "followup_limit", "status_code": 402})
         raise HTTPException(status_code=402, detail=decision.reason)
 
     from backend.gates.types import GateResult
@@ -330,8 +376,20 @@ async def followup_endpoint(
             )
         except ProvidersExhausted as exc:
             logger.warning("Follow-up not served: all drafting providers unavailable")
+            await track(
+                request,
+                "followup_failed",
+                {
+                    "error_class": "providers_exhausted",
+                    "status_code": 429,
+                    "latency_ms": int((time.perf_counter() - started) * 1000),
+                },
+            )
             raise _busy() from exc
         except BudgetExceeded as exc:
+            await track(
+                request, "followup_failed", {"error_class": "budget_exceeded", "status_code": 402}
+            )
             raise HTTPException(status_code=402, detail=str(exc)) from exc
     else:
         pack = build_deterministic_pack(
@@ -351,6 +409,18 @@ async def followup_endpoint(
         budget_exhausted=b.exhausted,
         budget_warning=b.warning_80,
         free_packs_available=snap.remaining > 0 and not b.exhausted,
+    )
+    await track(
+        request,
+        "followup_succeeded",
+        {
+            "track": gate.track,
+            "provider": pack.provider or ("deterministic" if not pack.llm_used else "unknown"),
+            "latency_ms": int((time.perf_counter() - started) * 1000),
+            "citations": len(pack.citations),
+            "validator_retry": bool(retry_seen.get()),
+            "llm_used": bool(pack.llm_used),
+        },
     )
     return DraftOut(
         pack_id=payload.pack_id,
@@ -388,6 +458,11 @@ async def feedback_endpoint(payload: FeedbackIn, request: Request) -> FeedbackOu
         request.app.state.feedback_mem.append(
             {"track": payload.track, "helpful": payload.helpful, "comment": comment}
         )
+    await track(
+        request,
+        "feedback",
+        {"track": payload.track, "helpful": payload.helpful, "comment": comment},
+    )
     return FeedbackOut()
 
 

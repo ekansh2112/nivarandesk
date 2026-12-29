@@ -9,6 +9,9 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.analytics import AnalyticsStore, track
+from backend.analytics.api import router as analytics_router
+from backend.analytics.probe import RetryProbe
 from backend.api.routes import router
 from backend.budget.ledger import InMemoryBudgetStore, PostgresBudgetStore
 from backend.budget.providers import DraftingChain
@@ -61,7 +64,9 @@ async def lifespan(app: FastAPI):
         app.state.rate_limiter = InMemoryRateLimiter()
         app.state.cache = InMemoryCache()
 
-    app.state.gemini = DraftingChain(settings, app.state.budget)
+    app.state.gemini = RetryProbe(DraftingChain(settings, app.state.budget))
+    app.state.analytics = AnalyticsStore(pool)
+    await app.state.analytics.ensure_schema()
     yield
     await close_pool(pool)
 
@@ -92,9 +97,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=cfg.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Device-Id", "Authorization"],
+        allow_headers=["Content-Type", "X-Device-Id", "Authorization", "X-Admin-Token", "X-Visitor-Id", "X-Session-Id"],
     )
     application.include_router(router)
+    application.include_router(analytics_router)
+
+    @application.middleware("http")
+    async def _analytics_friction(request: Request, call_next):  # type: ignore[no-untyped-def]
+        response = await call_next(request)
+        path = request.url.path
+        tracked = {"/api/v1/gate", "/api/v1/draft", "/api/v1/followup"}
+        try:
+            if response.status_code == 429 and path in tracked:
+                body = b""
+                async for chunk in response.body_iterator:
+                    body += chunk
+                try:
+                    import json as _json
+
+                    detail = str(_json.loads(body or b"{}").get("detail", ""))
+                except Exception:
+                    detail = ""
+                if detail.startswith("Daily limit reached"):
+                    kind = "daily_limit"
+                elif detail.startswith("Busy right now"):
+                    kind = "busy"
+                else:
+                    kind = "rate_limit"
+                await track(
+                    request, "rate_limited", {"kind": kind, "endpoint": path.rsplit("/", 1)[-1]}
+                )
+                from starlette.responses import Response as _Resp
+
+                headers = dict(response.headers)
+                headers.pop("content-length", None)
+                return _Resp(
+                    content=body,
+                    status_code=response.status_code,
+                    headers=headers,
+                    media_type=response.media_type,
+                )
+            if response.status_code >= 500 and path in {"/api/v1/draft", "/api/v1/followup"}:
+                await track(
+                    request,
+                    "draft_failed" if path.endswith("draft") else "followup_failed",
+                    {"error_class": "server_error", "status_code": response.status_code},
+                )
+        except Exception:
+            pass
+        return response
 
     @application.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

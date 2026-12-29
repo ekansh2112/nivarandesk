@@ -1,3 +1,4 @@
+import { analyticsHeaders } from "./analytics";
 import { getDeviceId } from "./device";
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -89,6 +90,7 @@ export type GatePayload = {
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("X-Device-Id", getDeviceId());
+  for (const [k, v] of Object.entries(analyticsHeaders())) headers.set(k, v);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }

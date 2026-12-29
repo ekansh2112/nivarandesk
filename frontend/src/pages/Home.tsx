@@ -13,6 +13,7 @@ import {
   postFollowup,
   postGate,
 } from "../lib/api";
+import { trackEvent } from "../lib/analytics";
 
 type ClaimStatus = "pending" | "rejected" | "settled" | "not_filed";
 
@@ -87,6 +88,7 @@ export default function Home() {
   ]);
 
   async function runGate() {
+    trackEvent("gate_started", { track, action: "gate" });
     setError(null);
     setBusy("gate");
     try {
@@ -101,6 +103,7 @@ export default function Home() {
   }
 
   async function runDraft() {
+    trackEvent("gate_started", { track, action: "draft" });
     setError(null);
     setBusy("draft");
     try {
@@ -130,8 +133,15 @@ export default function Home() {
     }
   }
 
+  const [copied, setCopied] = useState(false);
+  const [fbVote, setFbVote] = useState<boolean | null>(null);
+  const [fbComment, setFbComment] = useState("");
+
   function copyText(text: string) {
     void navigator.clipboard.writeText(text);
+    trackEvent("copy_draft", { track, target: "draft" });
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
   }
 
   function downloadTxt() {
@@ -148,6 +158,7 @@ export default function Home() {
     a.download = "nivarandesk-escalation-pack.txt";
     a.click();
     URL.revokeObjectURL(url);
+    trackEvent("download", { track, format: "txt" });
   }
 
   const statusColor: Record<string, string> = {
@@ -424,7 +435,7 @@ export default function Home() {
               className="rounded-full border border-ink px-4 py-2 text-sm"
               onClick={() => copyText(pack.draft_body)}
             >
-              Copy draft
+              {copied ? "Copied!" : "Copy draft"}
             </button>
             <button
               type="button"
@@ -474,28 +485,53 @@ export default function Home() {
           </div>
 
           {!feedbackSent && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-ink/10 pt-4 text-sm">
-              <span>Was this useful?</span>
-              <button
-                type="button"
-                className="rounded-full border px-3 py-1"
-                onClick={() => {
-                  void postFeedback(track, true);
-                  setFeedbackSent(true);
-                }}
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                className="rounded-full border px-3 py-1"
-                onClick={() => {
-                  void postFeedback(track, false);
-                  setFeedbackSent(true);
-                }}
-              >
-                No
-              </button>
+            <div className="space-y-2 border-t border-ink/10 pt-4 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>Was this useful?</span>
+                <button
+                  type="button"
+                  aria-pressed={fbVote === true}
+                  className={`rounded-full border px-3 py-1 ${fbVote === true ? "border-teal bg-teal/10" : ""}`}
+                  onClick={() => setFbVote(true)}
+                >
+                  👍 Yes
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={fbVote === false}
+                  className={`rounded-full border px-3 py-1 ${fbVote === false ? "border-saffron bg-saffron/10" : ""}`}
+                  onClick={() => setFbVote(false)}
+                >
+                  👎 No
+                </button>
+              </div>
+              {fbVote !== null && (
+                <div className="space-y-2">
+                  <textarea
+                    className="input min-h-16"
+                    maxLength={200}
+                    value={fbComment}
+                    onChange={(e) => setFbComment(e.target.value)}
+                    placeholder="Optional: tell us what worked or what was missing (no personal details)"
+                    aria-label="Optional feedback comment"
+                  />
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      className="rounded-full bg-ink px-4 py-1.5 text-white"
+                      onClick={() => {
+                        void postFeedback(track, fbVote, fbComment.trim() || undefined).catch(
+                          () => undefined,
+                        );
+                        setFeedbackSent(true);
+                      }}
+                    >
+                      Send feedback
+                    </button>
+                    <span className="text-xs text-ink/50">{fbComment.length}/200</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {feedbackSent && <p className="text-sm text-teal">Thank you. Votes are anonymous.</p>}

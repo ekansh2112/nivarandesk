@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { pingHealth } from "../lib/api";
+import { trackEvent } from "../lib/analytics";
 
 export default function WakeBanner() {
   const [state, setState] = useState<"idle" | "waking" | "ready" | "error">("idle");
@@ -8,21 +9,38 @@ export default function WakeBanner() {
     let cancelled = false;
     let timer: number | undefined;
     let attempt = 0;
+    const startedAt = Date.now();
+    let bannerShown = false;
 
     async function probe() {
       if (cancelled) return;
       if (attempt === 0) setState("waking");
       try {
         await pingHealth();
-        if (!cancelled) setState("ready");
+        if (!cancelled) {
+          setState("ready");
+          if (bannerShown || Date.now() - startedAt >= 3000) {
+            trackEvent("cold_start_shown", {
+              wait_seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+              outcome: "ready",
+            });
+          }
+        }
       } catch {
         if (cancelled) return;
         attempt += 1;
         if (attempt <= 4) {
+          bannerShown = true;
           setState("waking");
           timer = window.setTimeout(() => void probe(), 5000);
         } else {
           setState("error");
+          if (bannerShown) {
+            trackEvent("cold_start_shown", {
+              wait_seconds: Math.round((Date.now() - startedAt) / 100) / 10,
+              outcome: "timeout",
+            });
+          }
         }
       }
     }
