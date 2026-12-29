@@ -95,9 +95,19 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     if (res.status === 429) {
+      let detail = "";
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (typeof body.detail === "string") detail = body.detail;
+      } catch {
+        /* ignore */
+      }
+      if (detail.startsWith("Busy right now") || detail.startsWith("Daily limit reached")) {
+        throw new Error(detail);
+      }
       const retryAfter = res.headers.get("Retry-After");
-      const waitHint = retryAfter ? ` Please retry in about ${retryAfter}s.` : " Please wait a moment and try again.";
-      throw new Error(`High traffic / rate limit reached.${waitHint}`);
+      const waitHint = retryAfter ? ` Please retry in about ${retryAfter}s.` : " Please try again later.";
+      throw new Error(`Busy right now / daily limit reached.${waitHint}`);
     }
     if (res.status === 502 || res.status === 503 || res.status === 504) {
       throw new Error("Server is waking up on free tier — please click again in 10–15 seconds.");

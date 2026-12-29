@@ -108,6 +108,7 @@ class DraftOut(BaseModel):
     degraded: bool
     warning: str | None = None
     llm_used: bool = False
+    provider: str | None = None
     disclaimer: str = DISCLAIMER
 
 

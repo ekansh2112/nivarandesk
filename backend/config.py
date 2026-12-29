@@ -36,13 +36,24 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = 768
 
+    # Drafting provider chain: draft key 1 -> draft key 2 -> TriStack (last resort).
+    gemini_draft_key_1: str | None = None
+    gemini_draft_key_2: str | None = None
+    tristack_api_key: str | None = None
+    tristack_model: str = "nova-lite"
+    provider_cooldown_seconds: int = 60
+
+    # Per-visitor (IP) daily caps, on top of the existing hourly draft limit.
+    draft_ip_daily: int = 3
+    followup_ip_daily: int = 3
+
     device_pack_limit: int = 3
     ip_pack_limit: int = 9
     followups_per_pack: int = 1
 
     gate_ip_hourly: int = 5
     gate_ip_daily: int = 15
-    draft_ip_hourly: int = 3
+    draft_ip_hourly: int = 6  # burst guard; daily caps below bind at 3 drafts + 3 follow-ups
     input_char_cap: int = 2000
 
     log_level: str = "INFO"
@@ -53,7 +64,15 @@ class Settings(BaseSettings):
     flash_lite_output_usd_per_m: float = 2.50
     embed_usd_per_m: float = 0.15
 
-    @field_validator("gemini_api_key", "gemini_api_keys", "gemini_embedding_fallback_key", mode="before")
+    @field_validator(
+        "gemini_api_key",
+        "gemini_api_keys",
+        "gemini_embedding_fallback_key",
+        "gemini_draft_key_1",
+        "gemini_draft_key_2",
+        "tristack_api_key",
+        mode="before",
+    )
     @classmethod
     def empty_key_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
@@ -90,7 +109,12 @@ class Settings(BaseSettings):
 
     @property
     def has_llm(self) -> bool:
-        return bool(self.gemini_api_key)
+        return bool(
+            self.gemini_draft_key_1
+            or self.gemini_draft_key_2
+            or self.tristack_api_key
+            or self.gemini_api_key
+        )
 
     @property
     def has_embeddings(self) -> bool:

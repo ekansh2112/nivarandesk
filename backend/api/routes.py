@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import date
 from typing import Any
@@ -22,8 +23,10 @@ from backend.api.schemas import (
     redacted_summary,
 )
 from backend.budget.ledger import BudgetExceeded
+from backend.budget.providers import ProvidersExhausted
 from backend.config import Settings
 from backend.credits.cache import cache_key
+from backend.credits.meter import hash_subject
 from backend.credits.rate_limit import RateLimitExceeded
 from backend.db import rss_mb
 from backend.drafting.pack import PackResult, build_deterministic_pack, generate_pack
@@ -36,6 +39,8 @@ from backend.rag.query import query_from_gate, sanitize_retrieval_text
 from backend.rag.rerank import fallback_rerank, listwise_rerank
 from backend.rag.retrieve import RetrievedChunk
 from backend.verify.citations import Citation
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -57,6 +62,41 @@ async def _rate(request: Request, name: str, limit: int, window: int) -> None:
             detail=str(exc),
             headers={"Retry-After": str(exc.retry_after)},
         ) from exc
+
+
+BUSY_MESSAGE = (
+    "Busy right now: the free drafting service is temporarily at capacity. "
+    "Please try again in a few minutes."
+)
+DAILY_DRAFT_LIMIT_MESSAGE = (
+    "Daily limit reached: you have used today's free drafts from this network. "
+    "Please try again tomorrow. The free eligibility check still works."
+)
+DAILY_FOLLOWUP_LIMIT_MESSAGE = (
+    "Daily limit reached: you have used today's free follow-ups from this network. "
+    "Please try again tomorrow."
+)
+
+
+async def _daily_visitor_limit(request: Request, name: str, limit: int, message: str) -> None:
+    """Per-visitor daily cap using the existing rate limiter, keyed by salted IP hash."""
+    settings = _settings(request)
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if not ip and request.client:
+        ip = request.client.host or "0.0.0.0"
+    key = f"{name}:{hash_subject(ip or '0.0.0.0', settings.credit_salt)}"
+    try:
+        await request.app.state.rate_limiter.hit(key, limit=limit, window_seconds=86400)
+    except RateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=message,
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+
+
+def _busy() -> HTTPException:
+    return HTTPException(status_code=429, detail=BUSY_MESSAGE, headers={"Retry-After": "60"})
 
 
 def _ids(request: Request, x_device_id: str | None) -> tuple[str, str]:
@@ -142,6 +182,9 @@ async def draft_endpoint(
 ) -> DraftOut:
     settings = _settings(request)
     await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
+    await _daily_visitor_limit(
+        request, "draft-d", settings.draft_ip_daily, DAILY_DRAFT_LIMIT_MESSAGE
+    )
 
     device_hash, ip_hash = _ids(request, x_device_id)
     credits_store = request.app.state.credits
@@ -155,7 +198,7 @@ async def draft_endpoint(
 
     snap = await credits_store.snapshot(device_hash, ip_hash)
     b = await budget.snapshot()
-    use_llm = settings.has_llm and snap.remaining > 0 and not b.exhausted
+    use_llm = bool(getattr(request.app.state.gemini, "enabled", False)) and snap.remaining > 0 and not b.exhausted
 
     pack: PackResult
     consumed = False
@@ -174,6 +217,9 @@ async def draft_endpoint(
                     chunks=chunks,
                     redacted_summary=summary,
                 )
+            except ProvidersExhausted as exc:
+                logger.warning("Draft not served: all drafting providers unavailable")
+                raise _busy() from exc
             except BudgetExceeded:
                 use_llm = False
                 pack = build_deterministic_pack(
@@ -237,6 +283,7 @@ async def draft_endpoint(
         degraded=pack.degraded,
         warning=pack.warning,
         llm_used=pack.llm_used,
+        provider=pack.provider,
     )
 
 
@@ -248,6 +295,9 @@ async def followup_endpoint(
 ) -> DraftOut:
     settings = _settings(request)
     await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
+    await _daily_visitor_limit(
+        request, "followup-d", settings.followup_ip_daily, DAILY_FOLLOWUP_LIMIT_MESSAGE
+    )
     device_hash, ip_hash = _ids(request, x_device_id)
     cached = await request.app.state.cache.get(f"pack:{payload.pack_id}")
     if not cached:
@@ -268,7 +318,7 @@ async def followup_endpoint(
         chunks = await corpus.get_chunks(cached.get("chunk_ids") or [])
 
     b = await request.app.state.budget.snapshot()
-    use_llm = settings.has_llm and not b.exhausted
+    use_llm = bool(getattr(request.app.state.gemini, "enabled", False)) and not b.exhausted
     if use_llm:
         try:
             pack = await generate_pack(
@@ -278,6 +328,9 @@ async def followup_endpoint(
                 redacted_summary=cached.get("summary") or "",
                 followup_question=redacted_summary(payload.question),
             )
+        except ProvidersExhausted as exc:
+            logger.warning("Follow-up not served: all drafting providers unavailable")
+            raise _busy() from exc
         except BudgetExceeded as exc:
             raise HTTPException(status_code=402, detail=str(exc)) from exc
     else:
@@ -312,6 +365,7 @@ async def followup_endpoint(
         degraded=pack.degraded,
         warning=pack.warning,
         llm_used=pack.llm_used,
+        provider=pack.provider,
     )
 
 

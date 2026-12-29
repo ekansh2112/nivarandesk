@@ -67,6 +67,7 @@ class GeminiResult:
     output_tokens: int
     cost_inr: float
     raw: dict[str, Any]
+    provider: str | None = None
 
 
 class GeminiClient:

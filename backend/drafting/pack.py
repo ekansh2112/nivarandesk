@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from backend.budget.gemini import GeminiClient, parse_json_object, safe_error_detail
+from backend.budget.providers import ProvidersExhausted
 from backend.gates.types import GateResult
 from backend.privacy.redactor import PII_PLACEHOLDERS, redact
 from backend.rag.assemble import format_context
@@ -257,6 +258,7 @@ class PackResult:
     warning: str | None = None
     llm_used: bool = False
     verification: VerificationResult | None = None
+    provider: str | None = None
     extra: dict = field(default_factory=dict)
 
 
@@ -333,6 +335,7 @@ async def generate_pack(
         )
 
     stage = "followup" if followup_question else "draft"
+    provider: str | None = None
     try:
         result = await gemini.generate(
             endpoint=stage,
@@ -343,6 +346,8 @@ async def generate_pack(
             reserve_out=2_200,
             response_schema=PACK_SCHEMA,
         )
+    except ProvidersExhausted:
+        raise
     except Exception as exc:
         logger.warning(
             "Gemini call failed: %s: %s (stage=%s)",
@@ -356,6 +361,7 @@ async def generate_pack(
         ).strip()
         return base
 
+    provider = result.provider
     data = parse_json_object(result.text)
     draft_body_raw = str(data.get("draft_body") or "").strip()
     validation_issues = validate_draft_output(data=data, gate=gate)
@@ -393,8 +399,11 @@ async def generate_pack(
             )
             retry_data = parse_json_object(retry_result.text)
             if str(retry_data.get("draft_body") or "").strip():
+                provider = retry_result.provider or provider
                 data = retry_data
                 draft_body_raw = str(data.get("draft_body") or "").strip()
+        except ProvidersExhausted:
+            logger.warning("Corrective retry skipped: all drafting providers unavailable (stage=%s)", stage)
         except Exception as exc:
             logger.warning(
                 "Gemini call failed: %s: %s (stage=%s_retry)",
@@ -444,6 +453,7 @@ async def generate_pack(
         warning=verification.warning,
         llm_used=True,
         verification=verification,
+        provider=provider,
     )
 
 

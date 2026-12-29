@@ -12,6 +12,8 @@ os.environ.pop("DATABASE_URL", None)
 # never call Gemini. Opt-in live scenario tests read this flag (never the key).
 os.environ["NIVARANDESK_GEMINI_KEY_SUPPLIED"] = "1" if os.environ.get("GEMINI_API_KEY") else "0"
 os.environ.pop("GEMINI_API_KEY", None)
+for _k in ("GEMINI_DRAFT_KEY_1", "GEMINI_DRAFT_KEY_2", "TRISTACK_API_KEY", "GEMINI_API_KEYS", "GEMINI_EMBEDDING_FALLBACK_KEY"):
+    os.environ.pop(_k, None)
 
 
 @pytest.fixture(scope="session")

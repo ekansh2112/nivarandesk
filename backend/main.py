@@ -10,8 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.api.routes import router
-from backend.budget.gemini import GeminiClient
 from backend.budget.ledger import InMemoryBudgetStore, PostgresBudgetStore
+from backend.budget.providers import DraftingChain
 from backend.config import Settings, get_settings
 from backend.credits.cache import InMemoryCache, PostgresCache
 from backend.credits.meter import InMemoryCreditStore, PostgresCreditStore
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
         app.state.rate_limiter = InMemoryRateLimiter()
         app.state.cache = InMemoryCache()
 
-    app.state.gemini = GeminiClient(settings, app.state.budget)
+    app.state.gemini = DraftingChain(settings, app.state.budget)
     yield
     await close_pool(pool)
 
