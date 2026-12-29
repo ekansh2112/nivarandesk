@@ -327,3 +327,15 @@ def test_failed_transaction_is_not_relabelled_unauthorised() -> None:
     consent = "Rs 9,000 was debited without my consent."
     assert mislabelled_transaction_issues("unauthorized debit", consent) == []
     assert repair_mislabelled_transaction("unauthorized debit", consent) == "unauthorized debit"
+
+
+def test_inverted_first_person_liability_is_neutralised() -> None:
+    from backend.drafting.grounding import inverted_liability_issues, repair_inverted_liability
+
+    user = "My claim has been pending for a month."
+    letter = "If it is not settled soon, I will be liable for the delay beyond the period."
+    assert inverted_liability_issues(letter, user)
+    fixed = repair_inverted_liability(letter, user)
+    assert "I will be liable" not in fixed and "responsible for the delay" in fixed
+    said = "The bank says I am liable."
+    assert inverted_liability_issues(letter, said) == []

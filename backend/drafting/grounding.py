@@ -296,6 +296,7 @@ def grounding_issues(
     issues.extend(authority_name_issues(draft_body, support_texts))
     issues.extend(quoted_title_issues(draft_body, support_texts))
     issues.extend(guarantee_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(inverted_liability_issues(f"{diagnosis}\n{draft_body}", user_text))
     issues.extend(mislabelled_transaction_issues(f"{diagnosis}\n{draft_body}", user_text))
     issues.extend(scheme_for_title_issues(draft_body, support_texts))
     issues.extend(off_topic_citation_issues(f"{diagnosis}\n{draft_body}", user_text))
@@ -615,6 +616,8 @@ def repair_draft(
     body = repair_quoted_titles(body, support_texts)
     body = repair_scheme_for_titles(body, support_texts)
     body = repair_mislabelled_transaction(body, user_text)
+    body = repair_inverted_liability(body, user_text)
+    diag = repair_inverted_liability(diag, user_text)
     diag = repair_mislabelled_transaction(diag, user_text)
     body = repair_off_topic_citations(body, user_text)
     diag = repair_off_topic_citations(diag, user_text)
@@ -942,7 +945,7 @@ _UNAUTH_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 _UNAUTH_TXN_RE = re.compile(
-    r"\bunauthori[sz]ed(\s+(?:debit|transaction|withdrawal|ATM\s+debit))\b", re.IGNORECASE
+    r"\bunauthori[sz]ed(\s+(?:debit|transaction|withdrawal|loss|amount|ATM\s+debit))\b", re.IGNORECASE
 )
 
 
@@ -968,3 +971,29 @@ def repair_mislabelled_transaction(text: str, user_text: str) -> str:
         return word + m.group(1)
 
     return _UNAUTH_TXN_RE.sub(repl, text or "")
+
+
+# --- 13. inverted first-person liability ------------------------------------------------
+# A complainant asking for settlement is not "liable for the delay"; that phrasing reverses
+# who owes the remedy. Neutralise it unless the user described their own liability.
+_SELF_LIABLE_RE = re.compile(
+    r"\bI\s+(?:will|shall|may|would)\s+be\s+liable\s+for\s+(?:the\s+|any\s+)?(delay|loss|interest)",
+    re.IGNORECASE,
+)
+
+
+def inverted_liability_issues(letter: str, user_text: str) -> list[str]:
+    if not _SELF_LIABLE_RE.search(letter or "") or re.search(r"\bliab", user_text or "", re.IGNORECASE):
+        return []
+    return [
+        "Do not say the complainant is liable for the delay or loss; state that the "
+        "institution is responsible for settling the matter and for any delay."
+    ]
+
+
+def repair_inverted_liability(text: str, user_text: str) -> str:
+    if re.search(r"\bliab", user_text or "", re.IGNORECASE):
+        return text
+    return _SELF_LIABLE_RE.sub(
+        lambda m: "the institution remains responsible for the " + m.group(1).lower(), text or ""
+    )
