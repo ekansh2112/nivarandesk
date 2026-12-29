@@ -242,3 +242,46 @@ def test_empty_brackets_are_cleaned() -> None:
     from backend.drafting.grounding import cleanup_empty_brackets
 
     assert cleanup_empty_brackets("Submitted via the portal (). Subject") == "Submitted via the portal. Subject"
+
+
+def test_off_topic_cited_subject_is_flagged_and_removed() -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    user = "My vehicle loan was closed but the lender keeps calling me about a pending fee."
+    letter = (
+        "I request the lender to waive the pending fee.\n"
+        "As per RBI Circular DoR.MCS.REC.38/01.01.001/2023-24, the lender must release "
+        "original movable / immovable property documents within 30 days.\n"
+        "Please look into this matter."
+    )
+    assert off_topic_citation_issues(letter, user)
+    fixed = repair_off_topic_citations(letter, user)
+    assert "property documents" not in fixed
+    assert "waive the pending fee" in fixed
+    assert "Please look into this matter." in fixed
+
+
+def test_on_topic_cited_subject_is_kept_via_synonyms() -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    user = "I closed my home loan and the bank has not returned my original sale deed."
+    letter = (
+        "As per RBI Circular DoR.MCS.REC.38/01.01.001/2023-24, the bank must release all "
+        "original immovable property documents within 30 days of repayment."
+    )
+    assert not off_topic_citation_issues(letter, user)
+    assert repair_off_topic_citations(letter, user) == letter
+
+    user2 = "My IMPS transfer was debited but not credited to the beneficiary."
+    letter2 = (
+        "As per DPSS.CO.PD No.629/02.01.014/2019-20, the turn around time for failed "
+        "transactions requires auto-reversal."
+    )
+    assert not off_topic_citation_issues(letter2, user2)
+    assert repair_off_topic_citations(letter2, user2) == letter2

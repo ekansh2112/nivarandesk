@@ -296,6 +296,7 @@ def grounding_issues(
     issues.extend(authority_name_issues(draft_body, support_texts))
     issues.extend(quoted_title_issues(draft_body, support_texts))
     issues.extend(guarantee_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(off_topic_citation_issues(f"{diagnosis}\n{draft_body}", user_text))
     return issues
 
 
@@ -610,6 +611,8 @@ def repair_draft(
     body = repair_invented_dates(body, user_text, support_texts)
     body = repair_unsupported_references(body, support_texts)
     body = repair_quoted_titles(body, support_texts)
+    body = repair_off_topic_citations(body, user_text)
+    diag = repair_off_topic_citations(diag, user_text)
     if _GUARANTEE_RE.search(user_text or "") is None:
         body = re.sub(r"\bguarantee[sd]?\b", "request", body, flags=re.IGNORECASE)
     return body, diag
@@ -711,3 +714,141 @@ def cleanup_empty_brackets(text: str) -> str:
     text = re.sub(r"\(\s*\)|\[\s*\]", "", text)
     text = re.sub(r"[ \t]+([,.;:])", r"\1", text)
     return re.sub(r"[ \t]{2,}", " ", text)
+
+
+# --- 9. off-topic regulatory subject -----------------------------------------------------
+# A sentence that names a corpus circular and describes that circular's distinctive subject
+# (taken from words unique to its title) is off-topic when neither the subject words nor
+# common synonyms for them appear anywhere in the user's own description.
+_TOPIC_STOP = set(
+    "the a an of and or for in on to by with from under rbi epfo scheme act rules directions "
+    "master direction circular faq faqs reserve bank india employees provident fund organisation "
+    "frequently asked questions updated dated version manual procedure guidelines guidance "
+    "framework customer customers regulated entities general provisions clause clauses para paras "
+    "loan loans card cards account accounts".split()
+)
+_TOPIC_GENERIC = {
+    "document", "release", "repayment", "lending", "personal", "responsible", "payment",
+    "charge", "levy", "penalty", "rate", "nbfc", "information", "delayed", "liability",
+    "limiting", "protection", "banking", "electronic", "timeline", "grievance", "escalation",
+    "final", "instruction", "online", "transfer", "mark", "management", "system", "portal",
+    "tracking", "lodging", "authority", "appeal", "appellate", "financial", "responsibilitie",
+    "employing", "outsourcing", "failed", "turn", "around", "harmonisation", "debit",
+    "issuance", "march", "updation", "bank", "commercial", "scheduled", "accounting", "part",
+    "inspection", "membership", "contribution", "erroneou", "award", "filtering", "retained",
+    "test", "travel", "cpgram",
+}
+_TOPIC_SYNONYMS: dict[str, set[str]] = {
+    "property": {"deed", "title", "mortgage", "collateral", "security"},
+    "immovable": {"deed", "title", "mortgage", "property"},
+    "movable": {"deed", "title", "property"},
+    "foreclosure": {"prepayment", "pre", "closure", "closed", "early"},
+    "floating": {"floating"},
+    "recovery": {"agent", "calling", "called", "calls", "call"},
+    "agent": {"recovery", "calling", "called", "calls", "call"},
+    "pension": {"retire", "retired", "retirement"},
+    "ceiling": {"eps", "wage"},
+    "wage": {"basic", "salary", "eps"},
+    "advance": {"withdrawal"},
+    "composite": {"advance", "withdrawal"},
+    "overlapping": {"overlap"},
+    "ifsc": {"bank"},
+    "father": {"dad"},
+    "unauthorised": {"never", "otp", "fraud", "authorise", "authorize", "authorised", "authorized"},
+}
+_TOPIC_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _topic_norm(word: str) -> str:
+    word = word.replace("z", "s") if word.startswith("unauthori") else word
+    return word[:-1] if word.endswith("s") and len(word) > 4 else word
+
+
+def _topic_tokens(text: str) -> set[str]:
+    return {
+        _topic_norm(w)
+        for w in re.findall(r"[a-z]+", (text or "").lower())
+        if len(w) > 3 and w not in _TOPIC_STOP
+    }
+
+
+def _ref_key(text: str) -> str:
+    return re.sub(r"\s+", "", text or "").lower()
+
+
+@lru_cache(maxsize=1)
+def corpus_subject_tokens() -> dict[str, frozenset[str]]:
+    """circular_no -> title words that are unique to that circular and name its subject."""
+    try:
+        from collections import Counter
+
+        from ingest.seed_data import all_seed_documents
+
+        titles: dict[str, str] = {}
+        for d in all_seed_documents():
+            titles.setdefault(str(d.get("circular_no") or ""), str(d.get("title") or ""))
+        df: Counter[str] = Counter()
+        for t in titles.values():
+            df.update(_topic_tokens(t))
+        return {
+            c: frozenset(w for w in _topic_tokens(t) if df[w] == 1 and w not in _TOPIC_GENERIC)
+            for c, t in titles.items()
+            if c
+        }
+    except Exception:
+        return {}
+
+
+def _subject_supported(subject: frozenset[str], user_tokens: set[str]) -> bool:
+    for w in subject:
+        if w in user_tokens or (_TOPIC_SYNONYMS.get(w, set()) & user_tokens):
+            return True
+        if w.replace("s", "z") in user_tokens:
+            return True
+    return False
+
+
+def _off_topic_sentence(sentence: str, user_tokens: set[str]) -> str | None:
+    key = _ref_key(sentence)
+    stoks = _topic_tokens(sentence)
+    for circular, subject in corpus_subject_tokens().items():
+        if not subject or _ref_key(circular) not in key:
+            continue
+        if stoks & subject and not _subject_supported(subject, user_tokens):
+            return circular
+    return None
+
+
+def off_topic_citation_issues(text: str, user_text: str) -> list[str]:
+    user_tokens = _topic_tokens(user_text)
+    bad = sorted(
+        {
+            c
+            for s in _TOPIC_SENT_SPLIT_RE.split(text or "")
+            if (c := _off_topic_sentence(s, user_tokens))
+        }
+    )
+    if not bad:
+        return []
+    return [
+        "Remove sentences that rely on " + ", ".join(bad) + " because that source deals with a "
+        "subject the user did not raise; rely only on sources relevant to the user's grievance."
+    ]
+
+
+def repair_off_topic_citations(text: str, user_text: str) -> str:
+    user_tokens = _topic_tokens(user_text)
+    out_lines = []
+    for line in (text or "").splitlines():
+        if _off_topic_sentence(line, user_tokens) is None and not any(
+            _off_topic_sentence(s, user_tokens) for s in _TOPIC_SENT_SPLIT_RE.split(line)
+        ):
+            out_lines.append(line)
+            continue
+        kept = [s for s in _TOPIC_SENT_SPLIT_RE.split(line) if not _off_topic_sentence(s, user_tokens)]
+        joined = " ".join(k for k in kept if k.strip()).strip()
+        if re.fullmatch(r"\d+[.)]?", joined):
+            joined = ""
+        if joined or not line.strip():
+            out_lines.append(joined)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines))
