@@ -296,6 +296,8 @@ def grounding_issues(
     issues.extend(authority_name_issues(draft_body, support_texts))
     issues.extend(quoted_title_issues(draft_body, support_texts))
     issues.extend(guarantee_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(mislabelled_transaction_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(scheme_for_title_issues(draft_body, support_texts))
     issues.extend(off_topic_citation_issues(f"{diagnosis}\n{draft_body}", user_text))
     return issues
 
@@ -611,6 +613,9 @@ def repair_draft(
     body = repair_invented_dates(body, user_text, support_texts)
     body = repair_unsupported_references(body, support_texts)
     body = repair_quoted_titles(body, support_texts)
+    body = repair_scheme_for_titles(body, support_texts)
+    body = repair_mislabelled_transaction(body, user_text)
+    diag = repair_mislabelled_transaction(diag, user_text)
     body = repair_off_topic_citations(body, user_text)
     diag = repair_off_topic_citations(diag, user_text)
     if _GUARANTEE_RE.search(user_text or "") is None:
@@ -889,3 +894,77 @@ def repair_bare_list_markers(text: str) -> str:
                 break
         lines[i] = f"{m.group(1)}{label or '-'} {m.group(2)}"
     return "\n".join(lines)
+
+
+# --- 11. "Scheme for <Title>" expansions ------------------------------------------------
+# A scheme named in the form "Scheme for <Title>" must have that title in the sources.
+_SCHEME_FOR_RE = re.compile(
+    r"\b(Scheme|Act|Rules)\s+for\s+((?:[A-Z][A-Za-z'\-]*|and|of|the|to|in)"
+    r"(?:\s+(?:[A-Z][A-Za-z'\-]*|and|of|the|to|in)){1,12})"
+)
+
+
+def scheme_for_title_issues(letter: str, support_texts: list[str]) -> list[str]:
+    support = _norm(" ".join(support_texts))
+    bad = [
+        m.group(2)
+        for m in _SCHEME_FOR_RE.finditer(letter or "")
+        if _norm(m.group(0)) not in support
+    ]
+    if not bad:
+        return []
+    return [
+        "Name a scheme only as it appears in the retrieved sources or gate facts; remove "
+        "unsupported scheme titles: " + ", ".join(sorted(set(bad))[:4]) + "."
+    ]
+
+
+def repair_scheme_for_titles(text: str, support_texts: list[str]) -> str:
+    support = _norm(" ".join(support_texts))
+
+    def repl(m: re.Match[str]) -> str:
+        return m.group(0) if _norm(m.group(0)) in support else m.group(1)
+
+    return _SCHEME_FOR_RE.sub(repl, text or "")
+
+
+# --- 12. mislabelled failed transactions ------------------------------------------------
+# A failed / non-dispensed / uncredited transaction is not an "unauthorised" one unless the
+# user says they did not authorise it. Relabelling changes which rules the letter relies on.
+_FAILED_TXN_RE = re.compile(
+    r"\b(?:failed|failure|not\s+dispensed|no\s+cash|not\s+credited|not\s+received\s+the\s+cash|"
+    r"unsuccessful|debited\s+but)\b",
+    re.IGNORECASE,
+)
+_UNAUTH_CLAIM_RE = re.compile(
+    r"unauthori[sz]ed|authori[sz]|without\s+my\s+(?:consent|knowledge|permission)|never\s+(?:made|did)|"
+    r"did\s+not\s+(?:make|do|authori[sz]e)|didn't\s+(?:make|do)|not\s+done\s+by\s+me|fraud",
+    re.IGNORECASE,
+)
+_UNAUTH_TXN_RE = re.compile(
+    r"\bunauthori[sz]ed(\s+(?:debit|transaction|withdrawal|ATM\s+debit))\b", re.IGNORECASE
+)
+
+
+def mislabelled_transaction_issues(letter: str, user_text: str) -> list[str]:
+    user = user_text or ""
+    if not _FAILED_TXN_RE.search(user) or _UNAUTH_CLAIM_RE.search(user):
+        return []
+    if not _UNAUTH_TXN_RE.search(letter or ""):
+        return []
+    return [
+        "Do not describe the transaction as unauthorised; the user describes a failed, "
+        "non-dispensed, or uncredited transaction. Call it a failed or disputed transaction."
+    ]
+
+
+def repair_mislabelled_transaction(text: str, user_text: str) -> str:
+    user = user_text or ""
+    if not _FAILED_TXN_RE.search(user) or _UNAUTH_CLAIM_RE.search(user):
+        return text
+
+    def repl(m: re.Match[str]) -> str:
+        word = "Failed" if m.group(0)[0].isupper() else "failed"
+        return word + m.group(1)
+
+    return _UNAUTH_TXN_RE.sub(repl, text or "")

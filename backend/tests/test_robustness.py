@@ -298,3 +298,32 @@ def test_bare_list_marker_is_renumbered() -> None:
     assert "2. Share the logs." in repair_bare_list_markers(numbered)
     ok = "Dear Sir,\n1. First item.\n2. Second item."
     assert repair_bare_list_markers(ok) == ok
+
+
+def test_unsupported_scheme_for_title_is_flagged_and_removed() -> None:
+    from backend.drafting.grounding import repair_scheme_for_titles, scheme_for_title_issues
+
+    support = ["Reserve Bank - Integrated Ombudsman Scheme, 2026"]
+    letter = "My complaint is eligible under the Scheme for Quick Refund of Wallet Balances (RB-IOS) 2026."
+    assert scheme_for_title_issues(letter, support)
+    fixed = repair_scheme_for_titles(letter, support)
+    assert "Wallet" not in fixed and "under the Scheme (RB-IOS) 2026" in fixed
+    ok = "Filed under the Reserve Bank - Integrated Ombudsman Scheme, 2026."
+    assert scheme_for_title_issues(ok, support) == []
+    assert repair_scheme_for_titles(ok, support) == ok
+
+
+def test_failed_transaction_is_not_relabelled_unauthorised() -> None:
+    from backend.drafting.grounding import (
+        mislabelled_transaction_issues,
+        repair_mislabelled_transaction,
+    )
+
+    user = "Cash was not dispensed but my account was debited at the ATM."
+    letter = "Subject: Unauthorised Debit of Rs 5,000\n\nfor an unauthorized transaction at the ATM."
+    assert mislabelled_transaction_issues(letter, user)
+    fixed = repair_mislabelled_transaction(letter, user)
+    assert "Failed Debit" in fixed and "failed transaction" in fixed
+    consent = "Rs 9,000 was debited without my consent."
+    assert mislabelled_transaction_issues("unauthorized debit", consent) == []
+    assert repair_mislabelled_transaction("unauthorized debit", consent) == "unauthorized debit"
