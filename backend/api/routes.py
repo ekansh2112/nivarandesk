@@ -35,7 +35,8 @@ from backend.db import rss_mb
 from backend.drafting.pack import PackResult, build_deterministic_pack, generate_pack
 from backend.events import increment_event
 from backend.gates.engine import evaluate_gate
-from backend.gates.types import GateRequest
+from backend.gates.robustness import InputScreen, screen_followup, screen_input
+from backend.gates.types import GateRequest, GateResult
 from backend.privacy.redactor import scrub_comment
 from backend.rag.assemble import assemble_parent_context
 from backend.rag.query import query_from_gate, sanitize_retrieval_text
@@ -111,6 +112,46 @@ def _busy() -> HTTPException:
     return HTTPException(status_code=429, detail=BUSY_MESSAGE, headers={"Retry-After": "60"})
 
 
+def _screened_gate(track: str, screen: InputScreen) -> GateResult:
+    """Deterministic out-of-scope result for off-topic / gibberish / harmful / unsupported input."""
+    return GateResult(
+        status="out_of_scope",
+        track=track if track in ("EPFO", "RBI") else "RBI",
+        reason_code=f"INPUT_{screen.category.upper()}",
+        reason=screen.message,
+        rule_ref="n/a",
+        source_clause="n/a",
+        source_url="https://nivarandesk.pages.dev/",
+        portal_url="https://cms.rbi.org.in/" if track == "RBI" else "https://epfigms.gov.in/",
+        portal_name="RBI CMS (bank/NBFC issues) or EPFiGMS (EPFO issues)",
+        applicable_scheme="n/a",
+        recommended_channel="DESCRIBE_GRIEVANCE",
+        next_action="Describe your bank, NBFC, or EPFO grievance with what happened and when.",
+    )
+
+
+def _screened_pack(screen: InputScreen) -> PackResult:
+    return PackResult(
+        diagnosis=screen.message,
+        draft_body=(
+            "NO COMPLAINT LETTER GENERATED.\n\n"
+            + screen.message
+            + "\n\nNivaranDesk is an independent informational tool, not legal advice."
+        ),
+        evidence_checklist=[
+            "Name the bank, NBFC, or EPFO office involved",
+            "State what went wrong (for example a failed transaction, rejected claim, or wrong charge)",
+            "Mention when it happened and when you complained",
+        ],
+        escalation_ladder=[],
+        rti_draft=None,
+        citations=[],
+        degraded=False,
+        warning=None,
+        llm_used=False,
+    )
+
+
 def _ids(request: Request, x_device_id: str | None) -> tuple[str, str]:
     settings = _settings(request)
     from backend.credits.meter import hash_subject
@@ -172,9 +213,10 @@ async def gate_endpoint(
     await _rate(request, "gate-d", settings.gate_ip_daily, 86400)
 
     req = GateRequest.model_validate(payload.model_dump())
-    result = evaluate_gate(req)
+    screen = screen_input(payload.summary)
+    result = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     summary = redacted_summary(payload.summary)
-    chunks = await _retrieve(request, payload.track, summary, result, payload)
+    chunks = [] if screen else await _retrieve(request, payload.track, summary, result, payload)
     citations = [_cite(c) for c in chunks[:5]]
     await increment_event(request.app.state.pool, "gate_check")
     await track(request, "gate_completed", {**_gate_props(result), "source": "gate"})
@@ -205,17 +247,20 @@ async def draft_endpoint(
     cache = request.app.state.cache
 
     req = GateRequest.model_validate(payload.model_dump())
-    gate = evaluate_gate(req)
+    screen = screen_input(payload.summary)
+    gate = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     await track(request, "draft_requested", {"track": payload.track})
     await track(request, "gate_completed", {**_gate_props(gate), "source": "draft"})
     retry_seen.set(False)
     started = time.perf_counter()
     summary = redacted_summary(payload.summary)
-    chunks = await _retrieve(request, payload.track, summary, gate, payload)
+    chunks = [] if screen else await _retrieve(request, payload.track, summary, gate, payload)
 
     snap = await credits_store.snapshot(device_hash, ip_hash)
     b = await budget.snapshot()
     use_llm = bool(getattr(request.app.state.gemini, "enabled", False)) and snap.remaining > 0 and not b.exhausted
+    if screen is not None:
+        use_llm = False
 
     pack: PackResult
     consumed = False
@@ -256,7 +301,9 @@ async def draft_endpoint(
                     "Free packs for this month are used up; the free eligibility check "
                     "and circular references still work."
                 )
-    if not use_llm:
+    if screen is not None:
+        pack = _screened_pack(screen)
+    elif not use_llm:
         pack = build_deterministic_pack(gate=gate, chunks=chunks, redacted_summary=summary)
         if b.exhausted:
             pack.warning = (
@@ -365,7 +412,23 @@ async def followup_endpoint(
 
     b = await request.app.state.budget.snapshot()
     use_llm = bool(getattr(request.app.state.gemini, "enabled", False)) and not b.exhausted
-    if use_llm:
+    followup_screen = screen_followup(payload.question)
+    if followup_screen is not None:
+        use_llm = False
+        await track(
+            request,
+            "gate_completed",
+            {
+                "track": gate.track,
+                "status": "out_of_scope",
+                "reason_code": f"INPUT_{followup_screen.category.upper()}",
+                "recommended_channel": "DESCRIBE_GRIEVANCE",
+                "source": "followup",
+            },
+        )
+    if followup_screen is not None:
+        pack = _screened_pack(followup_screen)
+    elif use_llm:
         try:
             pack = await generate_pack(
                 gemini=request.app.state.gemini,

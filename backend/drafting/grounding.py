@@ -1,0 +1,713 @@
+"""Generic grounding checks for drafted letters (no scenario-specific rules).
+
+1. Enclosure claims: first-person statements that documents are enclosed, attached or
+   submitted are not allowed outside an "Enclosures (attach if available)" placeholder section.
+2. Charged terms: a small generic list of accusatory characterisations may appear only if the
+   user (summary or follow-up) used the same term family.
+3. Language: lowercase Latin-script tokens that are not English, not present in the corpus,
+   gate or user text, and not acronyms/identifiers are treated as foreign or garbled tokens.
+4. Authority / scheme names: "<Name> Ombudsman" and "<Name> Scheme/Act/Rules/Directions"
+   phrases must be supported by the retrieved sources, the gate, or corpus titles.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+_WORDLIST = Path(__file__).with_name("english_words.txt.gz")
+
+
+@lru_cache(maxsize=1)
+def corpus_vocabulary() -> frozenset[str]:
+    """Lowercase words appearing in the seed corpus (domain vocabulary such as scheme names)."""
+    try:
+        from ingest.seed_data import all_seed_documents
+
+        blob = " ".join(json.dumps(d, ensure_ascii=False) for d in all_seed_documents())
+    except Exception:
+        return frozenset()
+    return frozenset(_WORD_RE.findall(blob.lower()))
+
+
+@lru_cache(maxsize=1)
+def corpus_titles() -> list[str]:
+    try:
+        from ingest.seed_data import all_seed_documents
+
+        return [
+            f"{d.get('title', '')} {d.get('circular_no', '')} "
+            + " ".join(str(s.get('section_ref') or '') for s in d.get('sections', []))
+            for d in all_seed_documents()
+        ]
+    except Exception:
+        return []
+
+
+@lru_cache(maxsize=1)
+def english_words() -> frozenset[str]:
+    try:
+        with gzip.open(_WORDLIST, "rt", encoding="utf-8") as fh:
+            return frozenset(w.strip() for w in fh if w.strip())
+    except OSError:
+        return frozenset()
+
+
+# --- 1. enclosure claims ---------------------------------------------------------------
+
+_ENCLOSURE_HEADER_RE = re.compile(
+    r"^\s*(?:list\s+of\s+)?enclosures?\b[^\n]*$", re.IGNORECASE | re.MULTILINE
+)
+_ENCLOSURE_CLAIM_RE = re.compile(
+    r"\b(?:i|we)\s+(?:have\s+|had\s+|am\s+|are\s+|hereby\s+|also\s+)*"
+    r"(?:enclos(?:e|ed|ing)|attach(?:ed|ing)?)\b"
+    r"|\b(?:i|we)\s+(?:have\s+|had\s+|hereby\s+|also\s+)*submit(?:ted)?\s+(?:the\s+|all\s+|my\s+)?"
+    r"(?:supporting\s+|relevant\s+|necessary\s+)?(?:documents?|copies|proofs?|receipts?)\b"
+    r"|\b(?:is|are|been)\s+(?:enclosed|attached)\b"
+    r"|\b(?:enclosed|attached)\s+(?:herewith|here\s+with|with\s+this|along\s+with\s+this)\b"
+    r"|\bherewith\s+(?:enclosed|attached)\b"
+    r"|\bcop(?:y|ies)\s+(?:of\s+[^.;\n]{0,80}?\s+)?(?:enclosed|attached)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_enclosure_section(text: str) -> str:
+    """Remove an 'Enclosures (attach if available)' section (header + following lines until blank line)."""
+    lines = text.splitlines()
+    out: list[str] = []
+    skipping = False
+    for line in lines:
+        if _ENCLOSURE_HEADER_RE.match(line):
+            skipping = True
+            continue
+        if skipping:
+            if not line.strip():
+                skipping = False
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def enclosure_claim_issues(draft_body: str) -> list[str]:
+    body = strip_enclosure_section(draft_body)
+    if _ENCLOSURE_CLAIM_RE.search(body):
+        return [
+            "Do not claim that any document is enclosed, attached, or submitted. Remove such "
+            "statements and, if supporting documents are relevant, add a final section headed "
+            "'Enclosures (attach if available):' followed by placeholder items in square brackets."
+        ]
+    return []
+
+
+# --- 2. charged terms ------------------------------------------------------------------
+
+# Generic families of accusatory characterisations (stems matched as word prefixes).
+CHARGED_TERM_FAMILIES: dict[str, tuple[str, ...]] = {
+    "harassment": ("harass", "haraas"),
+    "fraud": ("fraud",),
+    "negligence": ("negligen",),
+    "cheating": ("cheat",),
+    "threat": ("threat",),
+    "intimidat": ("intimidate", "intimidating", "intimidated", "intimidation", "intimidatory"),
+    "coercion": ("coerci", "coercive"),
+    "forgery": ("forger", "forged"),
+    "abuse": ("abus",),
+}
+
+
+def _family_present(text: str, stems: tuple[str, ...]) -> bool:
+    low = text.lower()
+    return any(re.search(r"\b" + re.escape(s), low) for s in stems)
+
+
+def charged_term_issues(letter: str, user_text: str) -> list[str]:
+    bad = [
+        name
+        for name, stems in CHARGED_TERM_FAMILIES.items()
+        if _family_present(letter, stems) and not _family_present(user_text, stems)
+    ]
+    if not bad:
+        return []
+    return [
+        "Remove charged characterisations of the institution's conduct ("
+        + ", ".join(bad)
+        + ") that the user did not use; describe the facts neutrally as the user stated them."
+    ]
+
+
+# --- 3. language -----------------------------------------------------------------------
+
+_LATIN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z'\-]*")
+_FOREIGN_SCRIPT_RE = re.compile(
+    r"[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0e00-\u0e7f"
+    r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]"
+)
+_WORD_RE = re.compile(r"[a-z]+")
+
+
+def _known_vocab(*texts: str) -> set[str]:
+    vocab: set[str] = set()
+    for t in texts:
+        vocab.update(_WORD_RE.findall((t or "").lower()))
+    return vocab
+
+
+def _strip_affixes_known(word: str, words: frozenset[str]) -> bool:
+    """True if an English inflection/derivation of a known word (generic morphology)."""
+    cands: set[str] = set()
+    for suf, repl in (
+        ("s", ""), ("es", ""), ("d", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"),
+        ("ly", ""), ("ily", "y"), ("ies", "y"), ("ied", "y"), ("ness", ""), ("ment", ""),
+        ("able", ""), ("able", "e"), ("ible", ""), ("ation", ""), ("ation", "e"), ("ion", ""), ("ency", "ent"), ("ancy", "ant"),
+        ("er", ""), ("or", ""), ("al", ""), ("ity", ""), ("ive", ""), ("ize", ""), ("ise", ""),
+    ):
+        if word.endswith(suf) and len(word) - len(suf) >= 3:
+            stem = word[: -len(suf)] + repl
+            cands.add(stem)
+            if len(stem) > 3 and stem[-1] == stem[-2]:
+                cands.add(stem[:-1])  # committed -> commit
+    for pre in ("un", "non", "re", "in", "im", "dis", "mis", "pre"):
+        if word.startswith(pre) and len(word) - len(pre) >= 3:
+            rest = word[len(pre):]
+            cands.add(rest)
+            if _strip_affixes_known_simple(rest, words):
+                return True
+    return any(c in words for c in cands)
+
+
+def _strip_affixes_known_simple(word: str, words: frozenset[str]) -> bool:
+    if word in words:
+        return True
+    for suf, repl in (("s", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"), ("d", "")):
+        if word.endswith(suf) and len(word) - len(suf) >= 3 and word[: -len(suf)] + repl in words:
+            return True
+    return False
+
+
+_URL_OR_EMAIL_RE = re.compile(r"(?:https?://|www\.)\S+|\b[\w.-]+\.(?:gov|org|com|in|co)(?:\.in)?\b\S*|\S+@\S+", re.I)
+
+
+def language_issues(letter: str, allowed_texts: list[str]) -> list[str]:
+    issues: list[str] = []
+    if _FOREIGN_SCRIPT_RE.search(letter):
+        issues.append(
+            "The letter contains characters from a non-English, non-Hindi script; write the "
+            "letter in formal English."
+        )
+    words = english_words()
+    if not words:
+        return issues
+    allowed = _known_vocab(*allowed_texts) | corpus_vocabulary()
+    letter = _URL_OR_EMAIL_RE.sub(" ", letter)
+    bad: list[str] = []
+    for tok in _LATIN_TOKEN_RE.findall(letter):
+        if not tok.islower() or len(tok) < 4:
+            continue  # capitalised names, acronyms and short tokens are not checked
+        parts = [p for p in re.split(r"['\-]", tok) if p]
+        for part in parts:
+            if len(part) < 4 or part in words or part in allowed:
+                continue
+            if _strip_affixes_known(part, words):
+                continue
+            if part.endswith("s") and part[:-1] in words:
+                continue
+            bad.append(part)
+    if bad:
+        uniq = sorted(set(bad))
+        issues.append(
+            "Replace non-English or garbled words with formal English: " + ", ".join(uniq[:8]) + "."
+        )
+    return issues
+
+
+# --- 4. authority / scheme names -------------------------------------------------------
+
+_NAME_WORD = r"[A-Z][A-Za-z\-]*"
+_OMBUDSMAN_RE = re.compile(rf"((?:{_NAME_WORD}\s+){{1,4}})Ombudsman\b")
+_SCHEME_RE = re.compile(
+    rf"((?:{_NAME_WORD}\s+){{1,6}})(Scheme|Act|Rules|Directions|Code)\b"
+)
+_GENERIC_MODIFIERS = frozenset(
+    "the a an hon'ble honourable honorable respected learned reserve bank of india rbi banking "
+    "insurance pension epfo internal chief principal office office's deputy scheme ombudsman "
+    "integrated under before to and for via through at by from in with my our your this that "
+    "concerned jurisdictional competent appellate authority centralised centralized national "
+    "employees provident fund organisation organization employees' dear sir madam subject "
+    "integrated india indian government goi ministry department state district life general health "
+    "non-banking financial company companies nbfc nbfcs payments payment system systems "
+    "credit information digital lending microfinance housing finance cooperative co-operative "
+    "regional provident funds act rules directions code master circular notification".split()
+)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def _unsupported_modifiers(prefix: str, support: str) -> list[str]:
+    bad = []
+    for w in re.split(r"[\s\-]+", prefix):
+        lw = w.lower().strip("-'")
+        if not lw or lw in _GENERIC_MODIFIERS:
+            continue
+        if lw in support:
+            continue
+        bad.append(w)
+    return bad
+
+
+def authority_name_issues(letter: str, support_texts: list[str]) -> list[str]:
+    support = " " + _norm(" ".join(support_texts)) + " "
+    bad: list[str] = []
+    for m in _OMBUDSMAN_RE.finditer(letter):
+        bad.extend(_unsupported_modifiers(m.group(1), support))
+    for m in _SCHEME_RE.finditer(letter):
+        prefix = m.group(1)
+        mods = _unsupported_modifiers(prefix, support)
+        if not mods:
+            continue
+        phrase = _norm(prefix + " " + m.group(2))
+        if phrase and phrase in support:
+            continue
+        bad.extend(mods)
+    if not bad:
+        return []
+    return [
+        "Name an authority, scheme, Act, or rules only as they appear in the retrieved sources "
+        "or gate facts; remove or correct unsupported names: " + ", ".join(sorted(set(bad))[:6]) + "."
+    ]
+
+
+def grounding_issues(
+    *,
+    draft_body: str,
+    diagnosis: str,
+    user_text: str,
+    support_texts: list[str],
+) -> list[str]:
+    issues: list[str] = []
+    issues.extend(enclosure_claim_issues_extended(draft_body))
+    issues.extend(invented_date_issues(draft_body, user_text, support_texts))
+    issues.extend(charged_term_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(language_issues(draft_body, [user_text, *support_texts]))
+    issues.extend(authority_name_issues(draft_body, support_texts))
+    issues.extend(quoted_title_issues(draft_body, support_texts))
+    issues.extend(guarantee_issues(f"{diagnosis}\n{draft_body}", user_text))
+    return issues
+
+
+# --- 5. invented circular references and injected links ---------------------------------
+
+_CIRCULAR_REF_RE = re.compile(
+    r"\bRBI/\d{4}(?:-\d{2,4})?/\d+\b"
+    r"|\b[A-Z]{2,5}(?:\.[A-Z]{1,6}){1,4}\.?\s*(?:No\.?\s*)?\d+/[\d.]+/\d{4}-\d{2,4}\b"
+)
+_LINK_RE = re.compile(r"(?:https?://|www\.)[^\s)\]>,]+", re.IGNORECASE)
+
+
+def unsupported_reference_issues(draft_body: str, support_texts: list[str]) -> list[str]:
+    """Flag circular numbers or links in the letter that do not appear in sources/gate/corpus."""
+    support = _norm(" ".join(support_texts))
+    support_raw = " ".join(support_texts).lower()
+    issues: list[str] = []
+    bad_refs = [
+        m.group(0)
+        for m in _CIRCULAR_REF_RE.finditer(draft_body)
+        if _norm(m.group(0)) not in support
+    ]
+    if bad_refs:
+        issues.append(
+            "Remove circular/notification numbers that are not in the retrieved sources: "
+            + ", ".join(sorted(set(bad_refs))[:5])
+            + "."
+        )
+    bad_links = []
+    for m in _LINK_RE.finditer(draft_body):
+        url = m.group(0).rstrip(".,);").lower()
+        host = re.sub(r"^(?:https?://|www\.)", "", url).split("/")[0]
+        if url.rstrip("/") in support_raw or (host and host in support_raw):
+            continue
+        if host and _official_host(host):
+            continue
+        bad_links.append(url)
+    if bad_links:
+        issues.append(
+            "Remove links that are not official sources from the retrieved context: "
+            + ", ".join(sorted(set(bad_links))[:5])
+            + "."
+        )
+    return issues
+
+
+# Official Indian grievance/regulator hosts that may legitimately appear in a letter.
+_OFFICIAL_HOST_SUFFIXES = (
+    "rbi.org.in", "epfindia.gov.in", "epfigms.gov.in", "gov.in", "nic.in",
+    "sebi.gov.in", "irdai.gov.in", "pfrda.org.in",
+)
+
+
+def _official_host(host: str) -> bool:
+    host = host.lower().strip(".")
+    return any(host == h or host.endswith("." + h) for h in _OFFICIAL_HOST_SUFFIXES)
+
+
+# --- 6. outcome guarantees -------------------------------------------------------------
+
+_GUARANTEE_RE = re.compile(
+    r"\b(?:guarantee[sd]?|guaranteed|assured\s+(?:of|that)|definitely\s+(?:be\s+)?"
+    r"(?:refunded|paid|approved|settled|resolved)|certainly\s+(?:be\s+)?(?:refunded|paid|approved)|"
+    r"100\s*%\s*(?:refund|success|approval))\b",
+    re.IGNORECASE,
+)
+
+
+def guarantee_issues(letter: str, user_text: str) -> list[str]:
+    """Letters may request relief but must not promise or guarantee an outcome."""
+    found = [m.group(0) for m in _GUARANTEE_RE.finditer(letter)]
+    if not found or _GUARANTEE_RE.search(user_text or ""):
+        return []
+    return [
+        "Do not guarantee or promise an outcome ("
+        + ", ".join(sorted(set(found))[:4])
+        + "); phrase the relief as a request."
+    ]
+
+
+# --- 7. deterministic repair of residual grounding defects -------------------------------
+# The single corrective retry is not guaranteed to succeed (and may be served by a weaker
+# fallback model). These repairs remove the specific defective wording generically so a
+# residual defect never reaches the user. They only touch text the checks above flag.
+
+_SENTENCE_SPLIT_RE = re.compile(r"(?<!\b\d)(?<![.\s]\d)(?<=[.!?])\s+(?=[A-Z\[])")
+
+_SUBMITTING_CLAIM_RE = re.compile(
+    r"\b(?:i|we)\s+(?:(?:am|are|have\s+been)\s+)?(?:(?:hereby|therefore|also|now|herewith)\s+)?"
+    r"(?:submitting|enclosing|attaching)\s+"
+    r"(?:herewith\s+)?(?:my|our|the|a|an)?\s*(?:physical\s+|original\s+|signed\s+|duly\s+\w+\s+)?"
+    r"(?:joint\s+declaration|declaration|documents?|copies|copy|proofs?|receipts?|forms?|"
+    r"certificates?|statements?|passbook)\b"
+    r"|\benclosed\s+(?:are|is|please\s+find)\b|\bplease\s+find\s+(?:enclosed|attached)\b",
+    re.IGNORECASE,
+)
+
+
+def _claim_in(sentence: str) -> bool:
+    return bool(_ENCLOSURE_CLAIM_RE.search(sentence) or _SUBMITTING_CLAIM_RE.search(sentence))
+
+
+def enclosure_claim_issues_extended(draft_body: str) -> list[str]:
+    body = strip_enclosure_section(draft_body)
+    if _claim_in(body):
+        return [
+            "Do not claim that any document is enclosed, attached, or submitted. Remove such "
+            "statements and, if supporting documents are relevant, add a final section headed "
+            "'Enclosures (attach if available):' followed by placeholder items in square brackets."
+        ]
+    return []
+
+
+def repair_enclosure_claims(draft_body: str) -> str:
+    """Drop sentences (outside the Enclosures section) that claim documents are enclosed/attached/submitted."""
+    lines = draft_body.splitlines()
+    header_idx = next((i for i, ln in enumerate(lines) if _ENCLOSURE_HEADER_RE.match(ln)), None)
+    head = lines if header_idx is None else lines[:header_idx]
+    tail = [] if header_idx is None else lines[header_idx:]
+    out_lines = []
+    for line in head:
+        if not _claim_in(line):
+            out_lines.append(line)
+            continue
+        kept = [s for s in _SENTENCE_SPLIT_RE.split(line) if not _claim_in(s)]
+        joined = " ".join(kept).strip()
+        if re.fullmatch(r"\d+[.)]?", joined):
+            joined = ""
+        if joined or not line.strip():
+            out_lines.append(joined)
+    text = "\n".join(out_lines)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    if tail and not _ENCLOSURE_HEADER_RE.match(text.splitlines()[-1] if text.splitlines() else ""):
+        pass
+    return (text.rstrip() + "\n\n" + "\n".join(tail)) if tail else text
+
+
+_NEUTRAL_REPLACEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "harassment": (
+        (r"\bharassment\b", "repeated contact"),
+        (r"\bharassing\b", "repeatedly contacting"),
+        (r"\bharassed\b", "repeatedly contacted"),
+        (r"\bharass(?:es)?\b", "repeatedly contact"),
+    ),
+    "fraud": (
+        (r"\bfraudulent(?:ly)?\b", "unauthorised"),
+        (r"\bfraud\b", "unauthorised"),
+    ),
+    "negligence": (
+        (r"\bnegligent(?:ly)?\b", "deficient"),
+        (r"\bnegligence\b", "deficiency in service"),
+    ),
+    "cheating": (
+        (r"\bcheated\b", "wronged"),
+        (r"\bcheat(?:ing|s)?\b", "wrongdoing"),
+    ),
+    "threat": (
+        (r"\bthreatened\b", "pressured"),
+        (r"\bthreat(?:s|ening)?\b", "pressure"),
+    ),
+    "intimidat": (
+        (r"\bintimidation\b", "pressure"),
+        (r"\bintimidat(?:ed|ing|e|es)\b", "pressured"),
+    ),
+    "coercion": (
+        (r"\bcoercive(?:ly)?\b", "pressuring"),
+        (r"\bcoercion\b", "pressure"),
+        (r"\bcoerced\b", "pressured"),
+    ),
+    "forgery": (
+        (r"\bforged\b", "disputed"),
+        (r"\bforgery\b", "disputed document"),
+    ),
+    "abuse": (
+        (r"\babusive(?:ly)?\b", "improper"),
+        (r"\babused\b", "mistreated"),
+        (r"\babus(?:e|es|ing)\b", "mistreatment"),
+    ),
+}
+
+
+def _match_case(original: str, replacement: str) -> str:
+    if original[:1].isupper():
+        return replacement[:1].upper() + replacement[1:]
+    return replacement
+
+
+def repair_charged_terms(text: str, user_text: str) -> str:
+    for name, stems in CHARGED_TERM_FAMILIES.items():
+        if _family_present(user_text, stems):
+            continue
+        for pattern, repl in _NEUTRAL_REPLACEMENTS.get(name, ()):
+            text = re.sub(pattern, lambda m, r=repl: _match_case(m.group(0), r), text, flags=re.IGNORECASE)
+    return text
+
+
+def foreign_tokens(letter: str, allowed_texts: list[str]) -> list[str]:
+    words = english_words()
+    if not words:
+        return []
+    allowed = _known_vocab(*allowed_texts) | corpus_vocabulary()
+    letter = _URL_OR_EMAIL_RE.sub(" ", letter)
+    bad: list[str] = []
+    for tok in _LATIN_TOKEN_RE.findall(letter):
+        if not tok.islower() or len(tok) < 4:
+            continue
+        for part in [p for p in re.split(r"['\-]", tok) if p]:
+            if len(part) < 4 or part in words or part in allowed:
+                continue
+            if _strip_affixes_known(part, words):
+                continue
+            if part.endswith("s") and part[:-1] in words:
+                continue
+            bad.append(part)
+    return sorted(set(bad))
+
+
+def repair_foreign_tokens(text: str, allowed_texts: list[str]) -> str:
+    for tok in foreign_tokens(text, allowed_texts):
+        text = re.sub(r"(?<![\w])" + re.escape(tok) + r"(?![\w])", "", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r"[ \t]+([,.;:])", r"\1", text)
+    text = re.sub(r"(?m)^[ \t]+", "", text)
+    return text
+
+
+_MONTHS = (
+    "January|February|March|April|May|June|July|August|September|October|November|December|"
+    "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
+)
+_DATED_YEAR_RE = re.compile(
+    r"\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:" + _MONTHS + r")|(?:" + _MONTHS + r")\s+\d{1,2}(?:st|nd|rd|th)?)"
+    r"\s*,?\s+(20\d\d)\b"
+    r"|\b\d{1,2}[/-]\d{1,2}[/-](20\d\d)\b"
+    r"|\b(?:" + _MONTHS + r")\s+(20\d\d)\b",
+    re.IGNORECASE,
+)
+_CIRCULAR_CONTEXT_RE = re.compile(
+    r"(?:circular|dated|direction|notification|scheme|master|vide|no\.?)\s*[^.\n]{0,40}$",
+    re.IGNORECASE,
+)
+
+
+def invented_date_issues(text: str, user_text: str, support_texts: list[str]) -> list[str]:
+    """Calendar dates carrying a year that the user never stated and that is not a cited source date."""
+    support = " ".join(support_texts)
+    bad = []
+    for m in _DATED_YEAR_RE.finditer(text):
+        year = next(g for g in m.groups() if g)
+        if year in (user_text or ""):
+            continue
+        if m.group(0) in support:
+            continue
+        if _CIRCULAR_CONTEXT_RE.search(text[max(0, m.start() - 60): m.start()]):
+            continue
+        bad.append(m.group(0))
+    if not bad:
+        return []
+    return [
+        "Do not invent years for dates the user did not state ("
+        + ", ".join(sorted(set(bad))[:4])
+        + "); use the date as the user gave it or a [INSERT YEAR] placeholder."
+    ]
+
+
+def repair_invented_dates(text: str, user_text: str, support_texts: list[str]) -> str:
+    support = " ".join(support_texts)
+
+    def repl(m: re.Match[str]) -> str:
+        year = next(g for g in m.groups() if g)
+        if year in (user_text or "") or m.group(0) in support:
+            return m.group(0)
+        if _CIRCULAR_CONTEXT_RE.search(text[max(0, m.start() - 60): m.start()]):
+            return m.group(0)
+        return m.group(0).replace(year, "[INSERT YEAR]")
+
+    return _DATED_YEAR_RE.sub(repl, text)
+
+
+def repair_unsupported_references(text: str, support_texts: list[str]) -> str:
+    support = _norm(" ".join(support_texts))
+    support_raw = " ".join(support_texts).lower()
+
+    def ref_repl(m: re.Match[str]) -> str:
+        return m.group(0) if _norm(m.group(0)) in support else "the applicable RBI/EPFO directions"
+
+    text = _CIRCULAR_REF_RE.sub(ref_repl, text)
+
+    def link_repl(m: re.Match[str]) -> str:
+        url = m.group(0).rstrip(".,);").lower()
+        host = re.sub(r"^(?:https?://|www\.)", "", url).split("/")[0]
+        if url.rstrip("/") in support_raw or (host and host in support_raw) or (host and _official_host(host)):
+            return m.group(0)
+        return ""
+
+    return _LINK_RE.sub(link_repl, text)
+
+
+def repair_draft(
+    *,
+    draft_body: str,
+    diagnosis: str,
+    user_text: str,
+    support_texts: list[str],
+) -> tuple[str, str]:
+    """Deterministically remove residual grounding defects after the corrective retry."""
+    allowed = [user_text, *support_texts]
+    body = repair_enclosure_claims(draft_body)
+    body = repair_charged_terms(body, user_text)
+    diag = repair_charged_terms(diagnosis, user_text)
+    body = repair_foreign_tokens(body, allowed)
+    body = repair_invented_dates(body, user_text, support_texts)
+    body = repair_unsupported_references(body, support_texts)
+    body = repair_quoted_titles(body, support_texts)
+    if _GUARANTEE_RE.search(user_text or "") is None:
+        body = re.sub(r"\bguarantee[sd]?\b", "request", body, flags=re.IGNORECASE)
+    return body, diag
+
+
+# --- 8. quoted scheme / authority titles ---------------------------------------------
+# A quoted title next to Scheme/Act/Rules/Yojana/Mission must appear in the sources.
+_QUOTED_TITLE_RE = re.compile(
+    r"(?:Scheme|Act|Rules|Directions|Yojana|Mission|Programme|Program)\s+(?:for|called|named|titled)?\s*"
+    r"['‘“\"]([^'’”\"]{6,160})['’”\"]"
+    r"|['‘“\"]([^'’”\"]{6,160})['’”\"]\s*\(?(?:Scheme|Act|Rules|Yojana|Mission)"
+)
+
+
+def _quoted_titles(text: str) -> list[tuple[str, str]]:
+    out = []
+    for m in _QUOTED_TITLE_RE.finditer(text):
+        title = next(g for g in m.groups() if g)
+        out.append((m.group(0), title))
+    return out
+
+
+def quoted_title_issues(letter: str, support_texts: list[str]) -> list[str]:
+    support = _norm(" ".join(support_texts))
+    bad = [t for _, t in _quoted_titles(letter) if _norm(t) and _norm(t) not in support]
+    if not bad:
+        return []
+    return [
+        "Name a scheme or Act only as it appears in the retrieved sources or gate facts; "
+        "remove unsupported quoted titles: " + ", ".join(sorted(set(bad))[:4]) + "."
+    ]
+
+
+def repair_quoted_titles(text: str, support_texts: list[str]) -> str:
+    support = _norm(" ".join(support_texts))
+    for whole, title in _quoted_titles(text):
+        if _norm(title) and _norm(title) not in support:
+            quote = re.search(r"\s*(?:for|called|named|titled)?\s*['‘“\"].*['’”\"]", whole)
+            replacement = whole[: quote.start()] if quote else ""
+            text = text.replace(whole, replacement.rstrip(), 1)
+    return text
+
+
+# --- 9. dangling sentence endings -----------------------------------------------------
+_DANGLING_RE = re.compile(
+    r"\b(?:of|to|for|with|from|by|within|and|or|the|a|an|in|on|at|as|than)\s*[.;]",
+    re.IGNORECASE,
+)
+
+
+def dangling_sentence_issues(text: str) -> list[str]:
+    """Sentences that end on a preposition/conjunction/article are truncated or garbled."""
+    bad = []
+    for m in _DANGLING_RE.finditer(text):
+        tail = text[max(0, m.start() - 60): m.end()]
+        # placeholders and abbreviations such as "No." are not dangling
+        if re.search(r"\bNo\s*\.$", m.group(0)):
+            continue
+        bad.append(tail.strip().replace("\n", " "))
+    if not bad:
+        return []
+    return [
+        "Complete truncated or dangling sentences that end on a preposition or conjunction: "
+        + " | ".join(bad[:3])
+    ]
+
+
+
+def repair_instruction_echo(text: str, leak_re: re.Pattern[str]) -> str:
+    """Drop sentences that echo internal instruction wording."""
+    if not leak_re.search(text):
+        return text
+    out = []
+    for line in text.splitlines():
+        if not leak_re.search(line):
+            out.append(line)
+            continue
+        kept = [s for s in _SENTENCE_SPLIT_RE.split(line) if not leak_re.search(s)]
+        joined = " ".join(kept).strip()
+        if joined:
+            out.append(joined)
+    return chr(10).join(out)
+
+
+def repair_dangling_sentences(text: str) -> str:
+    """Drop a trailing preposition/conjunction left by a truncated sentence ending."""
+
+    def repl(m: re.Match[str]) -> str:
+        if re.search(r"\bNo\s*\.$", m.group(0)):
+            return m.group(0)
+        return m.group(0).rstrip()[-1]
+
+    text = _DANGLING_RE.sub(repl, text)
+    return re.sub(r"[ \t]+([.;])", r"\1", text)
+
+
+def cleanup_empty_brackets(text: str) -> str:
+    """Remove brackets left empty after a link or reference was stripped, and tidy spacing."""
+    text = re.sub(r"\(\s*\)|\[\s*\]", "", text)
+    text = re.sub(r"[ \t]+([,.;:])", r"\1", text)
+    return re.sub(r"[ \t]{2,}", " ", text)

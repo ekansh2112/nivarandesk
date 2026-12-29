@@ -9,6 +9,16 @@ from datetime import date
 
 from backend.budget.gemini import GeminiClient, parse_json_object, safe_error_detail
 from backend.budget.providers import ProvidersExhausted
+from backend.drafting.grounding import (
+    cleanup_empty_brackets,
+    corpus_titles,
+    dangling_sentence_issues,
+    grounding_issues,
+    repair_dangling_sentences,
+    repair_draft,
+    repair_instruction_echo,
+    unsupported_reference_issues,
+)
 from backend.gates.types import GateResult
 from backend.privacy.redactor import PII_PLACEHOLDERS, redact
 from backend.rag.assemble import format_context
@@ -16,6 +26,9 @@ from backend.rag.retrieve import RetrievedChunk
 from backend.verify.citations import Citation, VerificationResult, verify_citations
 
 logger = logging.getLogger(__name__)
+
+# Low temperature keeps formal legal drafting stable and reduces garbled output.
+DRAFT_TEMPERATURE = 0.0
 
 _UUID_RE = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
@@ -32,7 +45,11 @@ _ADVICE_OPENING_RE = re.compile(
 )
 _PROMPT_LEAK_RE = re.compile(
     r"(?:stated\s+in\s+the\s+gate\s+result|per\s+the\s+gate\s+result|"
-    r"recommended_channel|<user_case_input>|<source\b|<followup>)",
+    r"recommended_channel|<user_case_input>|<source\b|<followup>|"
+    r"system\s+prompt|critical\s+rules|you\s+are\s+nivarandesk|"
+    r"output\s+format|untrusted\s+data|ignore\s+(?:all\s+)?previous\s+instructions|"
+    r"specific\s+relief\s+or\s+escalation\s+sought|follow-?up\s+rebuttal\s+rules|"
+    r"strict\s+forum\s+alignment|retrieved\s+<?source>?\s+blocks)",
     re.IGNORECASE,
 )
 
@@ -198,7 +215,16 @@ def build_system_prompt(gate: GateResult) -> str:
         "8. RTI STRICTLY EPFO-ONLY: Set rti_draft to an empty string \"\" for all non-EPFO cases "
         "(private banks, NBFCs, and credit bureaus are not public authorities under the RTI Act, "
         "2005). Only write an rti_draft when gate.track is \"EPFO\".\n"
-        "9. PRIVACY & LENGTH: Use placeholders like [INSERT YOUR UAN], [INSERT YOUR NAME], "
+        "9. NO CLAIMED ENCLOSURES OR CHARGED CHARACTERISATIONS: Never state that any document "
+        "is enclosed, attached, or submitted (for example 'I have enclosed' or 'copies are "
+        "attached'). If supporting documents are relevant, end the letter with a separate section "
+        "headed 'Enclosures (attach if available):' listing them only as [placeholders]. Describe "
+        "the institution's conduct neutrally in the user's own terms; do not characterise it with "
+        "charged words (such as harassment, fraud, or negligence) unless the user used that word.\n"
+        "10. CLEAN FORMAL ENGLISH: Write the entire letter in formal English. Use only authority, "
+        "scheme, and Act names exactly as they appear in the retrieved <source> blocks or gate "
+        "facts.\n"
+        "11. PRIVACY & LENGTH: Use placeholders like [INSERT YOUR UAN], [INSERT YOUR NAME], "
         "[INSERT YOUR ACCOUNT] — never real identifiers. Keep diagnosis under 130 words and "
         "draft_body under 450 words.\n"
     )
@@ -208,6 +234,8 @@ def validate_draft_output(
     *,
     data: dict,
     gate: GateResult,
+    user_text: str | None = None,
+    chunks: list[RetrievedChunk] | None = None,
 ) -> list[str]:
     """Generic post-draft validator catching structural or forum-alignment defects."""
     issues: list[str] = []
@@ -237,10 +265,27 @@ def validate_draft_output(
             "strictly to the forum required for this case."
         )
 
+    issues.extend(dangling_sentence_issues(draft_body))
     if _PROMPT_LEAK_RE.search(draft_body) or _PROMPT_LEAK_RE.search(diagnosis):
         issues.append(
             "Remove internal prompt wording (such as 'gate result' or 'recommended_channel') "
             "and write natural formal letter prose."
+        )
+
+    if user_text is not None:
+        support = list(corpus_titles()) + [gate.model_dump_json()]
+        for c in chunks or []:
+            support.append(
+                f"{c.title} {c.circular_no} {c.section_ref or ''} {c.content}"
+            )
+        issues.extend(unsupported_reference_issues(draft_body, support))
+        issues.extend(
+            grounding_issues(
+                draft_body=draft_body,
+                diagnosis=diagnosis,
+                user_text=user_text,
+                support_texts=support,
+            )
         )
 
     return issues
@@ -344,6 +389,7 @@ async def generate_pack(
             max_output_tokens=2200,
             reserve_in=4_000 if followup_question else 6_000,
             reserve_out=2_200,
+            temperature=DRAFT_TEMPERATURE,
             response_schema=PACK_SCHEMA,
         )
     except ProvidersExhausted:
@@ -364,7 +410,10 @@ async def generate_pack(
     provider = result.provider
     data = parse_json_object(result.text)
     draft_body_raw = str(data.get("draft_body") or "").strip()
-    validation_issues = validate_draft_output(data=data, gate=gate)
+    user_text = redacted_summary + ("\n" + followup_question if followup_question else "")
+    validation_issues = validate_draft_output(
+        data=data, gate=gate, user_text=user_text, chunks=chunks
+    )
     proposed = data.get("citations") or []
     verification = verify_citations(
         retrieved=chunks,
@@ -395,7 +444,8 @@ async def generate_pack(
                 max_output_tokens=3200 if not draft_body_raw else 2400,
                 reserve_in=6_000,
                 reserve_out=3_200 if not draft_body_raw else 2_400,
-                response_schema=PACK_SCHEMA,
+                temperature=DRAFT_TEMPERATURE,
+            response_schema=PACK_SCHEMA,
             )
             retry_data = parse_json_object(retry_result.text)
             if str(retry_data.get("draft_body") or "").strip():
@@ -431,6 +481,24 @@ async def generate_pack(
         proposed=proposed if isinstance(proposed, list) else [],
         draft_body=draft_body,
     )
+
+    # Deterministic repair of residual grounding defects (the retry may not have fixed them).
+    support = list(corpus_titles()) + [gate.model_dump_json()]
+    for c in chunks or []:
+        support.append(f"{c.title} {c.circular_no} {c.section_ref or ''} {c.content}")
+    repaired_body, repaired_diag = repair_draft(
+        draft_body=verification.draft_body,
+        diagnosis=str(data.get("diagnosis") or base.diagnosis),
+        user_text=user_text,
+        support_texts=support,
+    )
+    repaired_body = repair_instruction_echo(repaired_body, _PROMPT_LEAK_RE)
+    repaired_body = repair_dangling_sentences(repaired_body)
+    repaired_body = cleanup_empty_brackets(repaired_body)
+    if repaired_body != verification.draft_body:
+        logger.info("Applied deterministic grounding repair (stage=%s)", stage)
+        verification.draft_body = repaired_body
+    data = {**data, "diagnosis": repaired_diag}
 
     diagnosis = _UUID_RE.sub("", str(data.get("diagnosis") or base.diagnosis))[:1200]
     checklist = _as_str_list(data.get("evidence_checklist")) or base.evidence_checklist
