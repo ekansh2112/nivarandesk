@@ -10,10 +10,12 @@ from datetime import date
 from backend.budget.gemini import GeminiClient, parse_json_object, safe_error_detail
 from backend.budget.providers import ProvidersExhausted
 from backend.drafting.grounding import (
+    addressee_issues,
     cleanup_empty_brackets,
     corpus_titles,
     dangling_sentence_issues,
     grounding_issues,
+    repair_addressee,
     repair_bare_list_markers,
     repair_dangling_sentences,
     repair_draft,
@@ -266,6 +268,7 @@ def validate_draft_output(
             "strictly to the forum required for this case."
         )
 
+    issues.extend(addressee_issues(draft_body, channel))
     issues.extend(dangling_sentence_issues(draft_body))
     if _PROMPT_LEAK_RE.search(draft_body) or _PROMPT_LEAK_RE.search(diagnosis):
         issues.append(
@@ -497,6 +500,7 @@ async def generate_pack(
     repaired_body = repair_dangling_sentences(repaired_body)
     repaired_body = cleanup_empty_brackets(repaired_body)
     repaired_body = repair_bare_list_markers(repaired_body)
+    repaired_body = repair_addressee(repaired_body, gate.recommended_channel)
     if repaired_body != verification.draft_body:
         logger.info("Applied deterministic grounding repair (stage=%s)", stage)
         verification.draft_body = repaired_body

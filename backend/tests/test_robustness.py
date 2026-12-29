@@ -339,3 +339,270 @@ def test_inverted_first_person_liability_is_neutralised() -> None:
     assert "I will be liable" not in fixed and "responsible for the delay" in fixed
     said = "The bank says I am liable."
     assert inverted_liability_issues(letter, said) == []
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "To,\nThe Regional Manager\n[INSERT BANK NAME]\n[INSERT BRANCH ADDRESS]",
+        "To,\n\nThe Nodal Officer\n\n[INSERT ENTITY NAME]",
+        "To: The Internal Ombudsman, [INSERT BANK NAME]",
+    ],
+)
+def test_ombudsman_channel_rewrites_only_the_addressee_block(block: str) -> None:
+    from backend.drafting.grounding import addressee_issues, repair_addressee
+
+    rest = "\n\nDate: [INSERT DATE]\n\nSubject: Refund\n\nDear Sir/Madam,\nI request a refund."
+    assert addressee_issues(block + rest, "RBI_CMS")
+    fixed = repair_addressee(block + rest, "RBI_CMS")
+    assert fixed.startswith("To,\nThe Reserve Bank Ombudsman\n")
+    assert fixed.endswith(rest)
+    assert "[INSERT" not in fixed.split("Date:")[0]
+    assert addressee_issues(fixed, "RBI_CMS") == []
+
+
+@pytest.mark.parametrize(
+    "channel",
+    ["WAIT_FOR_RE", "COMPLAIN_TO_RE", "RBI_APPELLATE_AUTHORITY", "EPFIGMS", "CPGRAMS", "WINDOW_CLOSED"],
+)
+def test_other_channels_keep_their_addressee(channel: str) -> None:
+    from backend.drafting.grounding import addressee_issues, repair_addressee
+
+    letter = "To,\nThe Regional Manager\n[INSERT BANK NAME]\n\nSubject: Refund"
+    assert addressee_issues(letter, channel) == []
+    assert repair_addressee(letter, channel) == letter
+
+
+def test_ombudsman_addressee_and_letters_without_to_block_are_unchanged() -> None:
+    from backend.drafting.grounding import addressee_issues, repair_addressee
+
+    for letter in (
+        "To,\nThe RBI Ombudsman\nvia CMS\n\nSubject: Refund",
+        "Dear Sir,\nTo resolve this I wrote to the branch.",
+    ):
+        assert addressee_issues(letter, "RBI_CMS") == []
+        assert repair_addressee(letter, "RBI_CMS") == letter
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "under the Internal Ombudsman Scheme, 2026.",
+        "under the Internal Ombudsman Scheme (RB-IOS 2026).",
+        "under RB-IOS 2026 (Internal Ombudsman Scheme).",
+        "under the Reserve Bank - Internal Ombudsman Scheme.",
+        "under the RBI Integrated Internal Ombudsman Scheme.",
+    ],
+)
+def test_misnamed_integrated_scheme_is_repaired(text: str) -> None:
+    from backend.drafting.grounding import misnamed_scheme_issues, repair_misnamed_scheme
+
+    assert misnamed_scheme_issues(text)
+    fixed = repair_misnamed_scheme(text)
+    assert "Reserve Bank - Integrated Ombudsman Scheme" in fixed
+    assert "Internal Ombudsman" not in fixed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bank must escalate my complaint to its Internal Ombudsman.",
+        "as per the Internal Ombudsman Scheme, 2018.",
+        "the Internal Ombudsman Scheme for Scheduled Commercial Banks, 2018",
+        "Master Direction - Reserve Bank of India (Internal Ombudsman for Regulated Entities) Directions",
+        "under the Reserve Bank - Integrated Ombudsman Scheme, 2026",
+    ],
+)
+def test_legitimate_internal_ombudsman_references_are_kept(text: str) -> None:
+    from backend.drafting.grounding import misnamed_scheme_issues, repair_misnamed_scheme
+
+    assert misnamed_scheme_issues(text) == []
+    assert repair_misnamed_scheme(text) == text
+
+
+def test_unsupported_appositive_expansion_is_removed_keeping_abbreviation() -> None:
+    from backend.drafting.grounding import repair_scheme_appositives, scheme_appositive_issues
+
+    support = ["Reserve Bank - Integrated Ombudsman Scheme, 2026 (RB-IOS 2026)"]
+    letter = "I complain under the Scheme, Rural and Urban Traders (RB-IOS 2026)."
+    assert scheme_appositive_issues(letter, support)
+    assert repair_scheme_appositives(letter, support) == "I complain under the Scheme (RB-IOS 2026)."
+    for ok in (
+        "Under the Scheme, Reserve Bank - Integrated Ombudsman Scheme (RB-IOS 2026) applies.",
+        "Under the Scheme, State Bank of India (SBI) rejected my claim.",
+        "Under the Scheme, I may approach the Ombudsman (RB-IOS 2026).",
+    ):
+        assert scheme_appositive_issues(ok, support) == []
+        assert repair_scheme_appositives(ok, support) == ok
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Please find the necessary documents listed below.",
+        "Kindly find my bank statement below.",
+        "Please find the receipt of Rs. 500 enclosed.",
+    ],
+)
+def test_please_find_is_an_enclosure_claim(sentence: str) -> None:
+    from backend.drafting.grounding import (
+        enclosure_claim_issues_extended,
+        repair_enclosure_claims,
+    )
+
+    body = f"I request a refund. {sentence}"
+    assert enclosure_claim_issues(body)
+    assert enclosure_claim_issues_extended(body)
+    assert repair_enclosure_claims(body) == "I request a refund."
+
+
+def test_list_introduced_by_removed_claim_becomes_enclosure_placeholders() -> None:
+    from backend.drafting.grounding import (
+        enclosure_claim_issues_extended,
+        repair_enclosure_claims,
+    )
+
+    body = "Please find the documents listed below:\n\n1. [Copy of complaint]\n2. [Receipt]"
+    fixed = repair_enclosure_claims(body)
+    assert fixed == "Enclosures (attach if available):\n1. [Copy of complaint]\n2. [Receipt]"
+    assert enclosure_claim_issues_extended(fixed) == []
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Please find the facts below.",
+        "Please find below the acknowledgement number of my complaint.",
+        "Please find a solution. The documents listed below were lost by the bank.",
+    ],
+)
+def test_please_find_without_document_claim_is_kept(sentence: str) -> None:
+    assert enclosure_claim_issues(sentence) == []
+
+
+def test_off_topic_circular_is_flagged_without_subject_words() -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    user = "The subsidy on my education loan has not been credited by the bank."
+    letter = (
+        "I request credit of the subsidy.\n"
+        "I rely on RBI Circular No. DoR.MCS.REC.38/01.01.001/2023-24 in this regard."
+    )
+    assert off_topic_citation_issues(letter, user)
+    assert repair_off_topic_citations(letter, user) == "I request credit of the subsidy."
+
+
+@pytest.mark.parametrize(
+    ("user", "circular"),
+    [
+        ("Money was debited but not credited to the payee.", "DPSS.CO.PD No.629/02.01.014/2019-20"),
+        ("The bank has lost my title documents.", "DoR.MCS.REC.38/01.01.001/2023-24"),
+        ("My date of birth is wrong in EPFO records.", "EPFO-FAQ-JOINT-DECLARATION"),
+        ("My EPS contribution was deposited wrongly.", "EPFO-EPS-1995-CEILING-RECTIFICATION"),
+        ("Rs 900 left my account without my consent.", "DBR.No.Leg.BC.78/09.07.005/2017-18"),
+        ("मेरा दावा लंबित है", "DoR.MCS.REC.38/01.01.001/2023-24"),
+    ],
+)
+def test_supported_circular_is_kept_without_subject_words(user: str, circular: str) -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    letter = f"I rely on {circular} for relief."
+    assert off_topic_citation_issues(letter, user) == []
+    assert repair_off_topic_citations(letter, user) == letter
+
+
+_LIABILITY = "DBR.No.Leg.BC.78/09.07.005/2017-18"
+_PROPERTY = "DoR.MCS.REC.38/01.01.001/2023-24"
+
+
+@pytest.mark.parametrize(
+    "user",
+    [
+        "The ATM did not dispense cash but my account was debited.",
+        "Cash was not dispensed at the machine.",
+        "My UPI payment failed and the money was not credited to the payee.",
+        "An IMPS transfer was deducted from my account and never reached the recipient.",
+        "I am disputing a transaction shown in my statement.",
+    ],
+)
+def test_related_subject_citation_is_kept(user: str) -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    letter = (
+        f"As per {_LIABILITY}, the burden of proof lies on the bank.\n"
+        f"Circular {_LIABILITY} also requires the complaint to be resolved within the set timeline.\n"
+        f"The rules on unauthorised electronic transactions in {_LIABILITY} apply."
+    )
+    assert off_topic_citation_issues(letter, user) == []
+    assert repair_off_topic_citations(letter, user) == letter
+
+
+@pytest.mark.parametrize(
+    ("user", "circular"),
+    [
+        ("The ATM did not dispense cash but my account was debited.", _PROPERTY),
+        ("My UPI payment failed and the money was not credited.", _PROPERTY),
+        ("The subsidy on my education loan has not been credited.", _LIABILITY),
+        ("The bank has not returned my original sale deed.", _LIABILITY),
+    ],
+)
+def test_unrelated_subject_citation_is_removed(user: str, circular: str) -> None:
+    from backend.drafting.grounding import (
+        off_topic_citation_issues,
+        repair_off_topic_citations,
+    )
+
+    letter = f"I request redress.\nI rely on {circular} in this regard."
+    assert off_topic_citation_issues(letter, user)
+    assert repair_off_topic_citations(letter, user) == "I request redress."
+
+
+def test_pipeline_repairs_addressee_and_scheme_name_after_failed_retry() -> None:
+    import asyncio
+
+    from backend.budget.gemini import GeminiResult
+    from backend.drafting.pack import generate_pack
+    from backend.gates.types import GateResult
+
+    gate = GateResult(
+        track="RBI",
+        status="eligible",
+        reason_code="TEST_CODE",
+        reason="Test gate reason.",
+        applicable_scheme="RB-IOS-2026",
+        recommended_channel="RBI_CMS",
+        portal_name="RBI CMS",
+        portal_url="https://cms.rbi.org.in",
+        rule_ref="Clause 10",
+        source_clause="Test clause.",
+        source_url="https://www.rbi.org.in/",
+        next_action="File on CMS.",
+    )
+    payload = {
+        "diagnosis": "Eligible under the Internal Ombudsman Scheme, 2026.",
+        "citations": [],
+        "draft_body": "To,\nThe Regional Manager\n\nRespected Sir/Madam,\nI request a refund.",
+    }
+
+    class FakeGemini:
+        enabled = True
+
+        async def generate(self, **kwargs) -> GeminiResult:
+            return GeminiResult(
+                text=json.dumps(payload), input_tokens=1, output_tokens=1, cost_inr=0.0, raw={}
+            )
+
+    pack = asyncio.run(
+        generate_pack(gemini=FakeGemini(), gate=gate, chunks=[], redacted_summary="Refund pending.")
+    )
+    assert pack.draft_body.startswith("To,\nThe Reserve Bank Ombudsman")
+    assert "Reserve Bank - Integrated Ombudsman Scheme" in pack.diagnosis

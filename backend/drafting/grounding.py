@@ -69,7 +69,13 @@ _ENCLOSURE_CLAIM_RE = re.compile(
     r"|\b(?:is|are|been)\s+(?:enclosed|attached)\b"
     r"|\b(?:enclosed|attached)\s+(?:herewith|here\s+with|with\s+this|along\s+with\s+this)\b"
     r"|\bherewith\s+(?:enclosed|attached)\b"
-    r"|\bcop(?:y|ies)\s+(?:of\s+[^.;\n]{0,80}?\s+)?(?:enclosed|attached)\b",
+    r"|\bcop(?:y|ies)\s+(?:of\s+[^.;\n]{0,80}?\s+)?(?:enclosed|attached)\b"
+    # "please find ... enclosed/attached", or "please find <documents> ... below"
+    r"|\b(?:please|kindly)\s+find\b(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\b(?:enclosed|attached)\b)"
+    r"|\b(?:please|kindly)\s+find\b(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\bbelow\b)"
+    r"(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\b(?:documents?|copy|copies|proofs?|receipts?|certificates?|"
+    r"(?:bank|account)\s+statements?|forms?|passbook|declaration|screenshots?|evidence|annexures?|"
+    r"acknowledge?ment)\b(?!\s+(?:number|no\b|id\b|details?)))",
     re.IGNORECASE,
 )
 
@@ -300,6 +306,8 @@ def grounding_issues(
     issues.extend(mislabelled_transaction_issues(f"{diagnosis}\n{draft_body}", user_text))
     issues.extend(scheme_for_title_issues(draft_body, support_texts))
     issues.extend(off_topic_citation_issues(f"{diagnosis}\n{draft_body}", user_text))
+    issues.extend(misnamed_scheme_issues(f"{diagnosis}\n{draft_body}"))
+    issues.extend(scheme_appositive_issues(f"{diagnosis}\n{draft_body}", support_texts))
     return issues
 
 
@@ -398,6 +406,9 @@ _SUBMITTING_CLAIM_RE = re.compile(
 )
 
 
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)]|[a-zA-Z][.)]|\[)\s*\S")
+
+
 def _claim_in(sentence: str) -> bool:
     return bool(_ENCLOSURE_CLAIM_RE.search(sentence) or _SUBMITTING_CLAIM_RE.search(sentence))
 
@@ -420,11 +431,21 @@ def repair_enclosure_claims(draft_body: str) -> str:
     head = lines if header_idx is None else lines[:header_idx]
     tail = [] if header_idx is None else lines[header_idx:]
     out_lines = []
+    orphaned_list = False
     for line in head:
+        if orphaned_list:
+            if not line.strip():
+                continue
+            orphaned_list = False
+            if _LIST_ITEM_RE.match(line):
+                # The removed sentence introduced this list: keep it as optional placeholders.
+                out_lines.append("Enclosures (attach if available):")
         if not _claim_in(line):
             out_lines.append(line)
             continue
-        kept = [s for s in _SENTENCE_SPLIT_RE.split(line) if not _claim_in(s)]
+        sentences = _SENTENCE_SPLIT_RE.split(line)
+        orphaned_list = _claim_in(sentences[-1]) and bool(re.search(r"\bbelow\b|:\s*$", sentences[-1]))
+        kept = [s for s in sentences if not _claim_in(s)]
         joined = " ".join(kept).strip()
         if re.fullmatch(r"\d+[.)]?", joined):
             joined = ""
@@ -615,6 +636,10 @@ def repair_draft(
     body = repair_unsupported_references(body, support_texts)
     body = repair_quoted_titles(body, support_texts)
     body = repair_scheme_for_titles(body, support_texts)
+    body = repair_scheme_appositives(body, support_texts)
+    diag = repair_scheme_appositives(diag, support_texts)
+    body = repair_misnamed_scheme(body)
+    diag = repair_misnamed_scheme(diag)
     body = repair_mislabelled_transaction(body, user_text)
     body = repair_inverted_liability(body, user_text)
     diag = repair_inverted_liability(diag, user_text)
@@ -764,7 +789,29 @@ _TOPIC_SYNONYMS: dict[str, set[str]] = {
     "father": {"dad"},
     "unauthorised": {"never", "otp", "fraud", "authorise", "authorize", "authorised", "authorized"},
 }
-_TOPIC_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+# Further everyday wording for the same and related subjects, so that a citation is dropped only
+# when its subject is clearly unrelated to the grievance, not merely because the user did not
+# repeat the circular's title words.
+for _subjects, _words in (
+    (("property", "immovable", "movable"), "property deed title mortgage collateral hypothecation paper registry"),
+    (("foreclosure", "floating"), "foreclose foreclosed foreclosing prepay prepaid prepayment preclosure closure closed close closing early"),
+    (("recovery", "agent"), "harass harassed harassing harassment visit visited threaten threatened threatening collection"),
+    (("pension",), "eps pension"),
+    (("wage", "ceiling", "annexure"), "eps pension contribution wage salary basic ceiling"),
+    (("advance", "composite"), "withdraw withdrawn withdrawing withdrawal medical marriage"),
+    (("father", "overlapping"), "joint declaration mismatch name birth correction correct wrong spelling kyc closed shut defunct overlap overlapped"),
+    (("unauthorised",), "consent knowledge permission stolen hacked phishing skimmed cloned scam"),
+    # Liability, proof and resolution rules for unauthorised electronic transactions bear on
+    # any disputed, failed or uncredited electronic / ATM transaction.
+    (("unauthorised",), "transaction atm upi imps neft rtgs pos netbanking wallet transfer transferred "
+                        "debit debited deducted dispense dispensed withdrawal"),
+    (("recovery", "agent"), "overdue emi default defaulted dues repayment"),
+    (("father", "overlapping"), "record service exit transfer uan"),
+):
+    for _subject in _subjects:
+        _TOPIC_SYNONYMS.setdefault(_subject, set()).update(_words.split())
+_TOPIC_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])(?<!\bNo\.)(?<!\bRs\.)\s+|\n+")
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
 
 
 def _topic_norm(word: str) -> str:
@@ -816,24 +863,37 @@ def _subject_supported(subject: frozenset[str], user_tokens: set[str]) -> bool:
     return False
 
 
-def _off_topic_sentence(sentence: str, user_tokens: set[str]) -> str | None:
+def _user_topic_tokens(user_text: str) -> set[str]:
+    # Three-letter words (e.g. "eps", "otp") only ever match through synonyms.
+    return _topic_tokens(user_text) | set(re.findall(r"\b[a-z]{3}\b", (user_text or "").lower()))
+
+
+def _off_topic_sentence(sentence: str, user_tokens: set[str], need_words: bool) -> str | None:
+    """Circular named in the sentence whose subject the user's text does not support.
+
+    ``need_words`` additionally requires the sentence to repeat the subject words; it is used
+    when the user wrote in Devanagari and English support cannot be judged reliably.
+    """
     key = _ref_key(sentence)
     stoks = _topic_tokens(sentence)
     for circular, subject in corpus_subject_tokens().items():
         if not subject or _ref_key(circular) not in key:
             continue
-        if stoks & subject and not _subject_supported(subject, user_tokens):
+        if need_words and not stoks & subject:
+            continue
+        if not _subject_supported(subject, user_tokens):
             return circular
     return None
 
 
 def off_topic_citation_issues(text: str, user_text: str) -> list[str]:
-    user_tokens = _topic_tokens(user_text)
+    user_tokens = _user_topic_tokens(user_text)
+    need_words = bool(_DEVANAGARI_RE.search(user_text or ""))
     bad = sorted(
         {
             c
             for s in _TOPIC_SENT_SPLIT_RE.split(text or "")
-            if (c := _off_topic_sentence(s, user_tokens))
+            if (c := _off_topic_sentence(s, user_tokens, need_words))
         }
     )
     if not bad:
@@ -845,15 +905,15 @@ def off_topic_citation_issues(text: str, user_text: str) -> list[str]:
 
 
 def repair_off_topic_citations(text: str, user_text: str) -> str:
-    user_tokens = _topic_tokens(user_text)
+    user_tokens = _user_topic_tokens(user_text)
+    need_words = bool(_DEVANAGARI_RE.search(user_text or ""))
     out_lines = []
     for line in (text or "").splitlines():
-        if _off_topic_sentence(line, user_tokens) is None and not any(
-            _off_topic_sentence(s, user_tokens) for s in _TOPIC_SENT_SPLIT_RE.split(line)
-        ):
+        sentences = _TOPIC_SENT_SPLIT_RE.split(line)
+        kept = [s for s in sentences if not _off_topic_sentence(s, user_tokens, need_words)]
+        if len(kept) == len(sentences):
             out_lines.append(line)
             continue
-        kept = [s for s in _TOPIC_SENT_SPLIT_RE.split(line) if not _off_topic_sentence(s, user_tokens)]
         joined = " ".join(k for k in kept if k.strip()).strip()
         if re.fullmatch(r"\d+[.)]?", joined):
             joined = ""
@@ -997,3 +1057,155 @@ def repair_inverted_liability(text: str, user_text: str) -> str:
     return _SELF_LIABLE_RE.sub(
         lambda m: "the institution remains responsible for the " + m.group(1).lower(), text or ""
     )
+
+
+# --- 14. RB-IOS misnamed as an "Internal Ombudsman Scheme" -------------------------------
+# The Internal Ombudsman is a separate mechanism inside regulated entities. Only phrases that
+# tie the name to the Reserve Bank's integrated scheme are touched.
+_IO_SCHEME_RE = re.compile(
+    r"(?P<rb>\b(?:Reserve\s+Bank(?:\s+of\s+India)?|RBI)(?:['’]s)?\s*[-–—]?\s*)?"
+    r"\b(?P<kind>Integrated\s+Internal|Internal\s+Integrated|Internal)\s+Ombudsman\s+Scheme\b",
+    re.IGNORECASE,
+)
+_RBIOS_AFTER_RE = re.compile(
+    r"\s*(?:,\s*)?(?:20(?:21|26)\b|[(\[,–—-]\s*(?:the\s+)?RB[\s-]*IOS\b)", re.IGNORECASE
+)
+_RBIOS_BEFORE_RE = re.compile(
+    r"\bRB[\s-]*IOS\b\)?,?\s*(?:20\d\d)?\s*(?:[(\[–—-]|,?\s*(?:i\.e\.,?|namely|called|also\s+known\s+as))?"
+    r"\s*[\"'“‘]?(?:the\s+)?$",
+    re.IGNORECASE,
+)
+_OTHER_IO_TITLE_RE = re.compile(r"\s*(?:,\s*2018\b|for\s)", re.IGNORECASE)
+_OFFICIAL_SCHEME_NAME = "Reserve Bank - Integrated Ombudsman Scheme"
+
+
+def _names_rbios(m: re.Match[str]) -> bool:
+    after = m.string[m.end():]
+    if _OTHER_IO_TITLE_RE.match(after):
+        return False
+    return bool(
+        m.group("rb")
+        or "integrated" in m.group("kind").lower()
+        or _RBIOS_AFTER_RE.match(after)
+        or _RBIOS_BEFORE_RE.search(m.string[max(0, m.start() - 60): m.start()])
+    )
+
+
+def misnamed_scheme_issues(text: str) -> list[str]:
+    if not any(_names_rbios(m) for m in _IO_SCHEME_RE.finditer(text or "")):
+        return []
+    return [
+        f"RB-IOS is the '{_OFFICIAL_SCHEME_NAME}', not an Internal Ombudsman Scheme (the Internal "
+        "Ombudsman is a separate mechanism inside regulated entities). Use the official name."
+    ]
+
+
+def repair_misnamed_scheme(text: str) -> str:
+    return _IO_SCHEME_RE.sub(
+        lambda m: _OFFICIAL_SCHEME_NAME if _names_rbios(m) else m.group(0), text or ""
+    )
+
+
+# --- 15. garbled appositive expansions after "Scheme," ------------------------------------
+# "the Scheme, <Expansion> (ABBR)" where ABBR is a corpus scheme abbreviation but the
+# expansion neither spells it nor appears in any source.
+_SCHEME_APPOSITIVE_RE = re.compile(
+    r"\b(?P<head>(?:Scheme|Act|Rules)(?:,\s*\d{4})?)\s*[,–—]\s*"
+    r"(?P<exp>[A-Z][A-Za-z'\-]*(?:\s+(?:and|of|the|for|to|in|&|[A-Z][A-Za-z'\-]*)){0,10})(?:\s*,)?"
+    r"(?=\s*\((?P<abbr>[A-Z]{2,}(?:-[A-Z]+)*)(?:,?\s*\d{4})?\))"
+)
+
+
+def _unsupported_appositive(m: re.Match[str], support: str) -> bool:
+    abbr = m.group("abbr")
+    if f" {_norm(abbr)} " not in f" {_norm(' '.join(corpus_titles()))} ":
+        return False  # not a scheme abbreviation (e.g. an organisation named after the comma)
+    words = [w for w in re.split(r"[\s\-]+", m.group("exp")) if w[:1].isupper()]
+    if "".join(w[0] for w in words) == abbr.replace("-", ""):
+        return False
+    return f" {_norm(m.group('exp'))} " not in support
+
+
+def scheme_appositive_issues(letter: str, support_texts: list[str]) -> list[str]:
+    support = f" {_norm(' '.join(support_texts))} "
+    bad = [
+        m.group("exp")
+        for m in _SCHEME_APPOSITIVE_RE.finditer(letter or "")
+        if _unsupported_appositive(m, support)
+    ]
+    if not bad:
+        return []
+    return [
+        "Do not expand a scheme abbreviation with words that are not in the retrieved sources; "
+        "remove: " + ", ".join(sorted(set(bad))[:4]) + "."
+    ]
+
+
+def repair_scheme_appositives(text: str, support_texts: list[str]) -> str:
+    support = f" {_norm(' '.join(support_texts))} "
+    return _SCHEME_APPOSITIVE_RE.sub(
+        lambda m: m.group("head") if _unsupported_appositive(m, support) else m.group(0), text or ""
+    )
+
+
+# --- 16. addressee block must match an Ombudsman channel ----------------------------------
+# Only channels that file with the RBI Ombudsman; other forums are left as drafted.
+_OMBUDSMAN_CHANNELS = frozenset({"RBI_CMS"})
+_TO_LINE_RE = re.compile(r"^[ \t]*To[ \t]*(?:[,:][ \t]*(?P<inline>.*?))?[ \t]*$")
+_ADDRESSEE_END_RE = re.compile(
+    r"^\s*(?:date\b|dated\b|sub(?:ject)?\s*:|ref(?:erence)?\s*:|dear\b|respected\b|sir\b|madam\b|from\s*[,:])",
+    re.IGNORECASE,
+)
+_RBI_OMBUDSMAN_ADDRESSEE = [
+    "The Reserve Bank Ombudsman",
+    "Reserve Bank of India",
+    "via the CMS Portal (cms.rbi.org.in)",
+]
+
+
+def _addressee_span(lines: list[str]) -> tuple[int, int] | None:
+    """(start, end) line indexes of the addressee block, including its "To" line."""
+    start = next((i for i, ln in enumerate(lines) if _TO_LINE_RE.match(ln)), None)
+    if start is None:
+        return None
+    first = start + 1
+    if not _TO_LINE_RE.match(lines[start]).group("inline"):
+        while first < len(lines) and not lines[first].strip():
+            first += 1
+    window = range(first, min(len(lines), first + 12))
+    end = next((i for i in window if _ADDRESSEE_END_RE.match(lines[i])), None)
+    if end is None:
+        end = next((i for i in range(first, len(lines)) if not lines[i].strip()), len(lines))
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    return start, end
+
+
+def _misaddressed(lines: list[str], channel: str) -> tuple[int, int] | None:
+    if (channel or "").strip().upper() not in _OMBUDSMAN_CHANNELS:
+        return None
+    span = _addressee_span(lines)
+    if span is None:
+        return None
+    block = " ".join(lines[span[0]:span[1]])
+    block = re.sub(r"\binternal\s+ombudsman\b", "", block, flags=re.IGNORECASE)
+    return None if re.search(r"\bombudsman\b", block, re.IGNORECASE) else span
+
+
+def addressee_issues(draft_body: str, channel: str) -> list[str]:
+    if _misaddressed((draft_body or "").split("\n"), channel) is None:
+        return []
+    return [
+        "Address the letter to the Reserve Bank Ombudsman via the RBI CMS Portal; the addressee "
+        "block after 'To,' must not name an officer of the regulated entity."
+    ]
+
+
+def repair_addressee(draft_body: str, channel: str) -> str:
+    """Rewrite only the addressee block to the RBI Ombudsman."""
+    lines = (draft_body or "").split("\n")
+    span = _misaddressed(lines, channel)
+    if span is None:
+        return draft_body
+    start, end = span
+    return "\n".join([*lines[:start], "To,", *_RBI_OMBUDSMAN_ADDRESSEE, *lines[end:]])
