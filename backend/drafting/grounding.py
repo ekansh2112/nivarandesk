@@ -852,3 +852,40 @@ def repair_off_topic_citations(text: str, user_text: str) -> str:
         if joined or not line.strip():
             out_lines.append(joined)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines))
+
+
+# --- 10. list markers that lost their label ---------------------------------------------
+# A list item whose number or letter was dropped ("\n. Close my card") is renumbered from the
+# surrounding list so the letter stays readable.
+_BARE_MARKER_RE = re.compile(r"^(\s*)\.\s+(\S.*)$")
+_LABELLED_ITEM_RE = re.compile(r"^\s*(?:(\d+)[.)]|([a-zA-Z])[.)])\s+\S")
+
+
+def repair_bare_list_markers(text: str) -> str:
+    lines = (text or "").split("\n")
+    for i, line in enumerate(lines):
+        m = _BARE_MARKER_RE.match(line)
+        if not m:
+            continue
+        label = None
+        for j in range(i + 1, len(lines)):
+            if not lines[j].strip():
+                continue
+            n = _LABELLED_ITEM_RE.match(lines[j])
+            if n and n.group(1) and int(n.group(1)) > 1:
+                label = f"{int(n.group(1)) - 1}."
+            elif n and n.group(2) and n.group(2).lower() > "a":
+                label = chr(ord(n.group(2)) - 1) + n.group(0).strip()[1]
+            break
+        if label is None:
+            for j in range(i - 1, -1, -1):
+                if not lines[j].strip():
+                    continue
+                n = _LABELLED_ITEM_RE.match(lines[j])
+                if n and n.group(1):
+                    label = f"{int(n.group(1)) + 1}."
+                elif n and n.group(2):
+                    label = chr(ord(n.group(2)) + 1) + n.group(0).strip()[1]
+                break
+        lines[i] = f"{m.group(1)}{label or '-'} {m.group(2)}"
+    return "\n".join(lines)

@@ -14,6 +14,7 @@ from backend.drafting.grounding import (
     corpus_titles,
     dangling_sentence_issues,
     grounding_issues,
+    repair_bare_list_markers,
     repair_dangling_sentences,
     repair_draft,
     repair_instruction_echo,
@@ -495,6 +496,7 @@ async def generate_pack(
     repaired_body = repair_instruction_echo(repaired_body, _PROMPT_LEAK_RE)
     repaired_body = repair_dangling_sentences(repaired_body)
     repaired_body = cleanup_empty_brackets(repaired_body)
+    repaired_body = repair_bare_list_markers(repaired_body)
     if repaired_body != verification.draft_body:
         logger.info("Applied deterministic grounding repair (stage=%s)", stage)
         verification.draft_body = repaired_body

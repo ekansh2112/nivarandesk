@@ -285,3 +285,16 @@ def test_on_topic_cited_subject_is_kept_via_synonyms() -> None:
     )
     assert not off_topic_citation_issues(letter2, user2)
     assert repair_off_topic_citations(letter2, user2) == letter2
+
+
+def test_bare_list_marker_is_renumbered() -> None:
+    from backend.drafting.grounding import repair_bare_list_markers
+
+    text = "I request you to direct the bank to:\n\n. Send the closure letter.\nb. Reverse the fee."
+    fixed = repair_bare_list_markers(text)
+    assert "a. Send the closure letter." in fixed
+    assert "\n. " not in fixed
+    numbered = "Relief sought:\n1. Refund the amount.\n. Share the logs."
+    assert "2. Share the logs." in repair_bare_list_markers(numbered)
+    ok = "Dear Sir,\n1. First item.\n2. Second item."
+    assert repair_bare_list_markers(ok) == ok
