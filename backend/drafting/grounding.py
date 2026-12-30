@@ -953,6 +953,11 @@ def _off_topic_sentence(sentence: str, user_tokens: set[str], need_words: bool) 
     return None
 
 
+def topic_word_count(text: str) -> int:
+    """Distinct content words in ``text`` that the off-topic checks can judge."""
+    return len(_topic_tokens(text))
+
+
 def off_topic_source(circular_no: str, user_text: str) -> bool:
     """A listed circular whose subject the user's own text does not support. Unknown circulars
     and Devanagari input (support cannot be judged) are never treated as off-topic."""
@@ -1363,11 +1368,13 @@ _MONEY_UNITS = {"lakh": 100_000, "lac": 100_000, "crore": 10_000_000}
 # Only the main grievance amount; qualified placeholders such as "[INSERT COMPENSATION AMOUNT]"
 # or "[INSERT EMI AMOUNT]" are left alone.
 _AMOUNT_PLACEHOLDER_RE = re.compile(
-    r"(?:(?<!\w)(?:Rs\.?|INR|₹)\s*)?\[\s*(?:INSERT\s+)?(?:THE\s+)?"
+    r"(?P<pre>(?<!\w)Rupees\s+)?(?:(?<!\w)(?:Rs\.?|INR|₹)\s*)?\[\s*(?:INSERT\s+)?(?:THE\s+)?"
     r"(?:(?:DISPUTED|DEBITED|DEDUCTED|TRANSACTION|WITHDRAWAL|FAILED)\s+){0,2}AMOUNT"
-    r"(?:\s+IN\s+(?:RS\.?|INR|RUPEES))?\s*\]",
+    r"(?:\s+IN\s+(?:RS\.?|INR|RUPEES))?\s*\](?P<post>\s*(?:rupees\b|/-))?",
     re.IGNORECASE,
 )
+# An amount already written with its currency ("Rs 5,000", "5000 rupees", "5000/-").
+_AMOUNT_HAS_CURRENCY_RE = re.compile(r"^(?:Rs\.?|INR|₹)|(?:rupees|/-)$", re.IGNORECASE)
 
 
 def single_user_amount(user_text: str) -> str | None:
@@ -1388,4 +1395,9 @@ def fill_amount_placeholders(text: str, user_text: str) -> str:
     amount = single_user_amount(user_text)
     if not amount or not text:
         return text
-    return _AMOUNT_PLACEHOLDER_RE.sub(lambda _m: amount, text)
+    if _AMOUNT_HAS_CURRENCY_RE.search(amount):
+        # The amount carries its currency, so a surrounding "Rupees" / "rupees" / "/-" repeats it.
+        return _AMOUNT_PLACEHOLDER_RE.sub(lambda _m: amount, text)
+    return _AMOUNT_PLACEHOLDER_RE.sub(
+        lambda m: (m.group("pre") or "") + amount + (m.group("post") or ""), text
+    )

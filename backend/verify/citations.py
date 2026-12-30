@@ -82,7 +82,8 @@ def verify_citations(
         if cid in seen_ids:
             continue
         seen_ids.add(cid)
-        quote = (item.get("quote") or "")[:400]
+        # Kept whole (it must be a substring of the chunk); display excerpts it at a word boundary.
+        quote = item.get("quote") or ""
         # Quote must be a substring of retrieved content (loose whitespace).
         if quote and _normalise(quote) not in _normalise(chunk.content):
             quote = citation_excerpt(chunk.content, 240)

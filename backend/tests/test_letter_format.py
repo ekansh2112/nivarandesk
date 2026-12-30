@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 
-from backend.api.routes import _cite, _gate_citations
+from backend.api.routes import _cite, _cite_model, _gate_citations, _request_facts
+from backend.api.schemas import GateIn
 from backend.drafting.grounding import (
     fill_amount_placeholders,
     off_topic_source,
@@ -139,6 +140,18 @@ def test_amount_forms_are_recognised() -> None:
     assert single_user_amount("500 rupees charged") == "500 rupees"
 
 
+def test_amount_fill_drops_repeated_currency() -> None:
+    assert fill_amount_placeholders("[INSERT AMOUNT] rupees", "5000 rupees lost") == "5000 rupees"
+    assert fill_amount_placeholders("a sum of [AMOUNT]/- only", "lost 5000/-") == "a sum of 5000/- only"
+    assert fill_amount_placeholders("Rupees [INSERT AMOUNT]", "lost Rs 5,000") == "Rs 5,000"
+    assert fill_amount_placeholders("[AMOUNT] rupees", "lost Rs 5,000") == "Rs 5,000"
+    # An amount without its own currency keeps the letter's unit words.
+    assert fill_amount_placeholders("Rupees [AMOUNT]/-", "1.5 lakh was deducted") == (
+        "Rupees 1.5 lakh/-"
+    )
+    assert fill_amount_placeholders("[AMOUNT] rupees", "1.5 lakh was deducted") == "1.5 lakh rupees"
+
+
 def test_zero_or_several_amounts_leave_placeholders() -> None:
     text = "credit [INSERT AMOUNT]"
     assert fill_amount_placeholders(text, "My UPI payment failed on 1 Nov 2026.") == text
@@ -255,6 +268,17 @@ def test_excerpt_hides_header_and_cuts_at_word() -> None:
     assert _cite(CHUNK)["quote"].startswith("The Complainant")
 
 
+def test_long_model_quote_is_excerpted_at_word_boundary() -> None:
+    long_chunk = replace(CHUNK, content="alpha beta gamma " * 40)
+    quote = ("alpha beta gamma " * 30).strip()
+    cites = verify_citations(
+        retrieved=[long_chunk], proposed=[{"chunk_id": "chunk-1", "quote": quote}], draft_body=""
+    ).citations
+    shown = _cite_model(cites[0])["quote"]
+    assert len(shown) <= 400 and shown.endswith("…")
+    assert shown[:-1].split()[-1] in {"alpha", "beta", "gamma"}
+
+
 # --- 6. off-topic gate sources ------------------------------------------------------------
 
 
@@ -266,3 +290,25 @@ def test_gate_citations_drop_off_topic_circular() -> None:
     assert not off_topic_source("RB-IOS-2026", atm)
     ids = [c["chunk_id"] for c in _gate_citations([property_chunk, CHUNK], atm)]
     assert ids == ["chunk-1"]
+
+
+def test_gate_citations_keep_sources_for_vague_summary() -> None:
+    advance = replace(CHUNK, id="c-adv", circular_no="EPFO-FORM31-ADVANCES")
+    for summary in ("", "Claim pending", "no update yet"):
+        assert [c["chunk_id"] for c in _gate_citations([advance], summary)] == ["c-adv"]
+
+
+def test_gate_citations_use_form_facts() -> None:
+    advance = replace(CHUNK, id="c-adv", circular_no="EPFO-FORM31-ADVANCES")
+    jd = replace(CHUNK, id="c-jd", circular_no="EPFO-FAQ-JOINT-DECLARATION")
+    summary = "Claim pending 25 days, no update"
+    assert off_topic_source(advance.circular_no, summary)
+    assert _gate_citations([advance, jd], summary) == []
+    form31 = GateIn(track="EPFO", summary=summary, claim_type="form31")
+    assert [c["chunk_id"] for c in _gate_citations([advance, jd], summary, _request_facts(form31))] == [
+        "c-adv"
+    ]
+    father = GateIn(track="EPFO", summary=summary, father_name_mismatch=True)
+    assert [c["chunk_id"] for c in _gate_citations([advance, jd], summary, _request_facts(father))] == [
+        "c-jd"
+    ]

@@ -33,7 +33,7 @@ from backend.credits.cache import cache_key
 from backend.credits.meter import hash_subject
 from backend.credits.rate_limit import RateLimitExceeded
 from backend.db import rss_mb
-from backend.drafting.grounding import off_topic_source
+from backend.drafting.grounding import off_topic_source, topic_word_count
 from backend.drafting.pack import (
     PackResult,
     build_deterministic_pack,
@@ -231,7 +231,7 @@ async def gate_endpoint(
     result = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     summary = redacted_summary(payload.summary)
     chunks = [] if screen else await _retrieve(request, payload.track, summary, result, payload)
-    citations = _gate_citations(chunks, summary)
+    citations = _gate_citations(chunks, summary, _request_facts(payload))
     await increment_event(request.app.state.pool, "gate_check")
     await track(request, "gate_completed", {**_gate_props(result), "source": "gate"})
     out = GateOut(
@@ -350,6 +350,7 @@ async def draft_endpoint(
             "track": payload.track,
             "gate": gate.model_dump(mode="json"),
             "summary": summary,
+            "facts": _request_facts(payload),
             "chunk_ids": [c.id for c in chunks],
             "device_hash": device_hash,
             "diagnosis": pack.diagnosis,
@@ -386,7 +387,10 @@ async def draft_endpoint(
     )
     return DraftOut(
         pack_id=pack_id,
-        gate=GateOut(**gate.model_dump(), citations=_gate_citations(chunks, summary)),
+        gate=GateOut(
+            **gate.model_dump(),
+            citations=_gate_citations(chunks, summary, _request_facts(payload)),
+        ),
         diagnosis=pack.diagnosis,
         draft_body=pack.draft_body,
         evidence_checklist=pack.evidence_checklist,
@@ -539,7 +543,9 @@ async def followup_endpoint(
         pack_id=payload.pack_id,
         gate=GateOut(
             **response_gate.model_dump(),
-            citations=_gate_citations(chunks, cached.get("summary") or ""),
+            citations=_gate_citations(
+                chunks, cached.get("summary") or "", cached.get("facts") or ""
+            ),
         ),
         diagnosis=pack.diagnosis,
         draft_body=pack.draft_body,
@@ -735,10 +741,33 @@ def _chunk_from_dict(d: dict) -> RetrievedChunk:
     )
 
 
-def _gate_citations(chunks: list[RetrievedChunk], user_text: str) -> list[dict]:
-    """Up to five gate sources, skipping circulars whose subject the user never raised."""
-    on_topic = [c for c in chunks if not off_topic_source(c.circular_no, user_text)]
-    return [_cite(c) for c in on_topic[:5]]
+# Subject words implied by structured form fields, which retrieval also uses.
+_CLAIM_TYPE_TOPICS = {
+    "form31": "advance withdrawal",
+    "form10c": "pension eps",
+    "eps": "pension eps",
+    "joint_declaration": "joint declaration",
+    "kyc": "kyc bank",
+}
+
+
+def _request_facts(payload: GateIn) -> str:
+    parts = [
+        _CLAIM_TYPE_TOPICS.get(payload.claim_type or "", ""),
+        payload.entity_type or "",
+        payload.rejection_code or "",
+        "father name mismatch" if payload.father_name_mismatch else "",
+    ]
+    return " ".join(p for p in parts if p)
+
+
+def _gate_citations(chunks: list[RetrievedChunk], summary: str, facts: str = "") -> list[dict]:
+    """Up to five gate sources, skipping circulars whose subject the user never raised. A summary
+    too short to judge keeps every source; form facts count as raised subjects."""
+    if topic_word_count(summary) >= 3:
+        text = f"{summary} {facts}"
+        chunks = [c for c in chunks if not off_topic_source(c.circular_no, text)]
+    return [_cite(c) for c in chunks[:5]]
 
 
 def _cite(c: RetrievedChunk) -> dict:

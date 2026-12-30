@@ -88,11 +88,20 @@ export type GatePayload = {
 };
 
 const DEFAULT_TIMEOUT_MS = 60_000;
-const GATE_TIMEOUT_MS = 90_000;
-// Drafting has a ~75 s server budget plus a possible cold start.
-const DRAFT_TIMEOUT_MS = 120_000;
+const GATE_TIMEOUT_MS = 150_000;
+// Drafting can chain retrieval, rerank, the Gemini budget, a paid fallback and a corrective
+// retry, plus a free-tier cold start. Aborting early leaves the spent credit unused.
+const DRAFT_TIMEOUT_MS = 300_000;
+const GATE_TIMEOUT_MESSAGE = "This is taking longer than usual. Please try again in a minute.";
+const DRAFT_TIMEOUT_MESSAGE =
+  "This is taking longer than usual. Your draft may still be completed, so please wait a minute before trying again.";
 
-async function req<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+async function req<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMessage = "The request took too long. Please try again.",
+): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("X-Device-Id", getDeviceId());
   for (const [k, v] of Object.entries(analyticsHeaders())) headers.set(k, v);
@@ -105,7 +114,7 @@ async function req<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_
     return await send<T>(path, { ...init, headers, signal: controller.signal });
   } catch (err) {
     if (controller.signal.aborted) {
-      throw new Error("The request took too long. Please try again.");
+      throw new Error(timeoutMessage);
     }
     if (err instanceof TypeError) {
       // fetch rejects with a TypeError ("Failed to fetch") when the server cannot be reached.
@@ -163,11 +172,21 @@ export function getCredits(): Promise<CreditsOut> {
 }
 
 export function postGate(payload: GatePayload): Promise<GateOut> {
-  return req("/api/v1/gate", { method: "POST", body: JSON.stringify(payload) }, GATE_TIMEOUT_MS);
+  return req(
+    "/api/v1/gate",
+    { method: "POST", body: JSON.stringify(payload) },
+    GATE_TIMEOUT_MS,
+    GATE_TIMEOUT_MESSAGE,
+  );
 }
 
 export function postDraft(payload: GatePayload): Promise<DraftOut> {
-  return req("/api/v1/draft", { method: "POST", body: JSON.stringify(payload) }, DRAFT_TIMEOUT_MS);
+  return req(
+    "/api/v1/draft",
+    { method: "POST", body: JSON.stringify(payload) },
+    DRAFT_TIMEOUT_MS,
+    DRAFT_TIMEOUT_MESSAGE,
+  );
 }
 
 export function postFollowup(packId: string, question: string): Promise<DraftOut> {
@@ -175,6 +194,7 @@ export function postFollowup(packId: string, question: string): Promise<DraftOut
     "/api/v1/followup",
     { method: "POST", body: JSON.stringify({ pack_id: packId, question }) },
     DRAFT_TIMEOUT_MS,
+    DRAFT_TIMEOUT_MESSAGE,
   );
 }
 
