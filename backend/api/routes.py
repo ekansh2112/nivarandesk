@@ -268,6 +268,7 @@ async def draft_endpoint(
     retry_seen.set(False)
     started = time.perf_counter()
     summary = redacted_summary(payload.summary)
+    form_facts = _form_facts(payload)
 
     snap = await credits_store.snapshot(device_hash, ip_hash)
     b = await budget.snapshot()
@@ -304,6 +305,7 @@ async def draft_endpoint(
                 gate=gate,
                 chunks=chunks,
                 redacted_summary=summary,
+                form_facts=_form_facts_text(form_facts),
             )
             delivered = pack.llm_used
         except ProvidersExhausted as exc:
@@ -351,6 +353,7 @@ async def draft_endpoint(
             "gate": gate.model_dump(mode="json"),
             "summary": summary,
             "facts": _request_facts(payload),
+            "form_facts": form_facts,
             "chunk_ids": [c.id for c in chunks],
             "device_hash": device_hash,
             "diagnosis": pack.diagnosis,
@@ -483,6 +486,8 @@ async def followup_endpoint(
                     chunks=chunks,
                     redacted_summary=cached.get("summary") or "",
                     followup_question=redacted_summary(payload.question),
+                    # Packs cached before form facts were kept have none and draft as before.
+                    form_facts=_form_facts_text(cached.get("form_facts")),
                 )
             except ProvidersExhausted as exc:
                 logger.warning("Follow-up not served: all drafting providers unavailable")
@@ -761,6 +766,55 @@ def _request_facts(payload: GateIn) -> str:
         "exit transfer" if payload.doe_present is False else "",
     ]
     return " ".join(p for p in parts if p)
+
+
+# Non-identifying structured form fields kept with a pack (dates, enums, booleans only), with the
+# label the drafting prompt uses for each. rejection_code is free text, so it is never kept.
+_FORM_FACT_LABELS = {
+    "claim_type": "EPFO claim type",
+    "claim_filed_date": "Date I filed the EPFO claim",
+    "claim_status": "EPFO claim status",
+    "epfigms_filed": "EPFiGMS grievance already filed",
+    "epfigms_closed_unsatisfactory": "EPFiGMS grievance closed unsatisfactorily",
+    "kyc_seeded": "KYC seeded with EPFO",
+    "doe_present": "Date of Exit present in EPFO records",
+    "father_name_mismatch": "Father's name mismatch in EPFO records",
+    "bank_complaint_date": "Date I complained to the bank / NBFC",
+    "bank_reply_received": "Reply received from the bank / NBFC",
+    "bank_reply_date": "Date of the bank / NBFC reply",
+    "cause_of_action_date": "Date of the original transaction / cause",
+    "entity_type": "Type of regulated entity",
+    "already_at_ombudsman": "Complaint already with the RBI Ombudsman",
+}
+
+
+def _form_facts(payload: GateIn) -> dict[str, Any]:
+    """The allowlisted form fields the user actually set (defaults left out), JSON-ready."""
+    return payload.model_dump(
+        include=set(_FORM_FACT_LABELS), exclude_defaults=True, exclude_none=True, mode="json"
+    )
+
+
+def _form_facts_text(facts: object) -> str:
+    """Labelled lines for the drafting prompt; tolerates missing or odd cached values."""
+    facts = facts if isinstance(facts, dict) else {}
+    lines = []
+    for key, label in _FORM_FACT_LABELS.items():
+        value = facts.get(key)
+        if isinstance(value, bool):
+            text = "yes" if value else "no"
+        elif key.endswith("_date") and isinstance(value, str):
+            try:
+                d = date.fromisoformat(value)
+            except ValueError:
+                continue
+            text = f"{d.day} {d:%B %Y}"
+        elif isinstance(value, str) and value:
+            text = value.replace("_", " ")
+        else:
+            continue
+        lines.append(f"- {label}: {text}")
+    return "\n".join(lines)
 
 
 def _gate_citations(chunks: list[RetrievedChunk], summary: str, facts: str = "") -> list[dict]:
