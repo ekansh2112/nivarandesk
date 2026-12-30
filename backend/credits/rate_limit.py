@@ -2,8 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+
+logger = logging.getLogger(__name__)
+
+CLEANUP_INTERVAL_SECONDS = 600.0
+# Rows older than the longest window (one day) can no longer affect any limit.
+ROW_RETENTION = timedelta(days=2)
+
+
+def window_floor(now: datetime, window_seconds: int) -> datetime:
+    """Start of the fixed window containing ``now`` (windows are aligned to the Unix epoch)."""
+    return datetime.fromtimestamp(int(now.timestamp() // window_seconds) * window_seconds, UTC)
 
 
 class RateLimitExceeded(Exception):
@@ -38,15 +51,27 @@ class InMemoryRateLimiter:
 class PostgresRateLimiter:
     def __init__(self, pool: Any) -> None:
         self.pool = pool
+        self._next_cleanup = 0.0
+
+    async def _cleanup(self, now: datetime) -> None:
+        """Opportunistic, throttled purge of expired limiter and cache rows."""
+        if time.monotonic() < self._next_cleanup:
+            return
+        self._next_cleanup = time.monotonic() + CLEANUP_INTERVAL_SECONDS
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.execute(
+                    "DELETE FROM rate_limits WHERE window_start < $1", now - ROW_RETENTION
+                )
+                await conn.execute("SELECT gc_expired_cache()")
+        except Exception as exc:  # housekeeping must never fail a request
+            logger.warning("cleanup failed: %s", type(exc).__name__)
 
     async def hit(self, key: str, *, limit: int, window_seconds: int) -> int:
         now = datetime.now(UTC)
+        await self._cleanup(now)
         # Align to a discrete window so the primary key (key, window_start) stays unique.
-        window_start = now.replace(microsecond=0)
-        if window_seconds >= 3600:
-            window_start = window_start.replace(minute=0, second=0)
-        if window_seconds >= 86400:
-            window_start = window_start.replace(hour=0, minute=0, second=0)
+        window_start = window_floor(now, window_seconds)
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """

@@ -8,8 +8,8 @@ from typing import Any
 
 import httpx
 
-from backend.budget.gemini import key_rejected
 from backend.config import Settings
+from backend.keypool import failure_cooldown, key_rejected
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,18 @@ def _is_failover_response(resp: httpx.Response) -> bool:
     return False
 
 
+def available_keys(settings: Settings, model: str) -> list[str]:
+    """Keys in round-robin order, skipping those cooling down for this model."""
+    pool = settings.retrieval_pool
+    keys = pool.rotated(settings.embedding_api_keys, model)
+    return [k for k in keys if not pool.cooling_down((model, k))]
+
+
+def bench_key(settings: Settings, model: str, api_key: str, resp: httpx.Response) -> None:
+    seconds = failure_cooldown(resp.status_code, resp.text, settings.provider_cooldown_seconds)
+    settings.retrieval_pool.start((model, api_key), seconds)
+
+
 async def _embed_batch_with_key(
     http: httpx.AsyncClient,
     batch: list[str],
@@ -45,7 +57,7 @@ async def _embed_batch_with_key(
     *,
     task_type: str,
 ) -> tuple[list[list[float]] | None, bool, int]:
-    """Returns (vectors_or_none, should_failover, status_code)."""
+    """Returns (vectors_or_none, should_failover, status_code). Cools down a failing key."""
     url = BATCH_URL.format(model=settings.gemini_embedding_model)
     payload: dict[str, Any] = {
         "requests": [
@@ -60,6 +72,7 @@ async def _embed_batch_with_key(
     }
     resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
     if _is_failover_response(resp):
+        bench_key(settings, settings.gemini_embedding_model, api_key, resp)
         return None, True, resp.status_code
     if resp.status_code >= 400:
         # Fall back to single embedContent with the same key (detecting failover errors too).
@@ -85,57 +98,53 @@ async def embed_texts(
     task_type: str = "RETRIEVAL_DOCUMENT",
     client: httpx.AsyncClient | None = None,
 ) -> list[list[float]]:
-    keys = settings.embedding_api_keys
-    if not keys:
+    if not settings.embedding_api_keys:
         raise EmbeddingError("GEMINI_API_KEY is not set")
     own = client is None
     http = client or httpx.AsyncClient(timeout=60.0)
     try:
         vectors: list[list[float]] = []
-        active_key_idx = 0
         # batchEmbedContents accepts up to 100; keep 16 to stay under free-tier RPM.
         for i in range(0, len(texts), 16):
             batch = texts[i : i + 16]
             batch_vecs: list[list[float]] | None = None
             last_status = 0
-            tried = 0
+            keys = available_keys(settings, settings.gemini_embedding_model)
             deadline = time.monotonic() + _TIME_BUDGET_SECONDS
-            while tried < len(keys) and (not tried or time.monotonic() < deadline):
-                idx = (active_key_idx + tried) % len(keys)
-                api_key = keys[idx]
+            for tried, api_key in enumerate(keys):
+                if tried and time.monotonic() >= deadline:
+                    break
                 try:
                     vecs, should_failover, status = await _embed_batch_with_key(
                         http, batch, api_key, settings, task_type=task_type
                     )
                 except httpx.HTTPError as exc:
                     logger.warning(
-                        "Gemini embedding request error on key #%d of %d (%s); failing over",
-                        idx + 1,
+                        "Gemini embedding request error on attempt %d of %d (%s); failing over",
+                        tried + 1,
                         len(keys),
                         type(exc).__name__,
                     )
-                    tried += 1
                     continue
 
                 last_status = status
                 if vecs is not None:
                     batch_vecs = vecs
-                    active_key_idx = idx
                     break
                 if should_failover and tried + 1 < len(keys):
                     logger.warning(
-                        "Gemini embedding HTTP %d / quota on key #%d of %d; failing over to next key",
+                        "Gemini embedding HTTP %d / quota on attempt %d of %d; failing over to next key",
                         status,
-                        idx + 1,
+                        tried + 1,
                         len(keys),
                     )
-                    tried += 1
                     continue
                 break
 
             if batch_vecs is None:
                 raise EmbeddingError(
-                    f"Gemini embedding failed across {len(keys)} key(s) (last HTTP {last_status})"
+                    f"Gemini embedding failed across {len(keys)} available key(s) "
+                    f"(last HTTP {last_status})"
                 )
             vectors.extend(batch_vecs)
         return vectors
@@ -173,6 +182,7 @@ async def _embed_one(
     }
     resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
     if _is_failover_response(resp):
+        bench_key(settings, settings.gemini_embedding_model, api_key, resp)
         return None, True, resp.status_code
     if resp.status_code >= 400:
         return None, False, resp.status_code

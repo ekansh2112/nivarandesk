@@ -629,7 +629,7 @@ SEED_DOCUMENTS: list[dict[str, Any]] = [
     _doc(
         regulator="RBI",
         circular_no="RB-IOS-2021-FAQ",
-        title="RB-IOS 2021 FAQs (SUPERSEDED — retained for time-travel filtering tests)",
+        title="RB-IOS 2021 FAQs (Superseded)",
         source_url="https://www.rbi.org.in/Scripts/FAQView.aspx?Id=144",
         effective_from="2021-11-12",
         effective_to="2026-06-30",

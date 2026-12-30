@@ -6,8 +6,10 @@ import os
 import re
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+from backend.keypool import CooldownPool
 
 _NUMBERED_DRAFT_KEY = re.compile(r"GEMINI_DRAFT_KEY_(\d+)", re.I)
 
@@ -50,6 +52,13 @@ class Settings(BaseSettings):
             file_secret_settings,
             numbered_keys_from_env_file,
         )
+
+    # Embedding/rerank key rotation and cooldowns live as long as these settings do.
+    _retrieval_pool: CooldownPool = PrivateAttr(default_factory=CooldownPool)
+
+    @property
+    def retrieval_pool(self) -> CooldownPool:
+        return self._retrieval_pool
 
     app_name: str = "NivaranDesk"
     app_version: str = "0.2.0"

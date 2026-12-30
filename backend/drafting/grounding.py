@@ -207,6 +207,21 @@ def _strip_affixes_known_simple(word: str, words: frozenset[str]) -> bool:
     return False
 
 
+def _is_compound(word: str, words: frozenset[str]) -> bool:
+    """Two English words of 3+ letters run together (tradeline, chargeback, payslip).
+
+    The wordlist holds many obscure short words, so a split with a 3-letter half also needs one
+    half to be a word the corpus uses; otherwise garbled foreign tokens would pass.
+    """
+    domain = corpus_vocabulary()
+    return any(
+        word[:i] in words
+        and _strip_affixes_known_simple(word[i:], words)
+        and (min(i, len(word) - i) >= 4 or word[:i] in domain or word[i:] in domain)
+        for i in range(3, len(word) - 2)
+    )
+
+
 _URL_OR_EMAIL_RE = re.compile(r"(?:https?://|www\.)\S+|\b[\w.-]+\.(?:gov|org|com|in|co)(?:\.in)?\b\S*|\S+@\S+", re.I)
 
 
@@ -230,7 +245,7 @@ def language_issues(letter: str, allowed_texts: list[str]) -> list[str]:
         for part in parts:
             if len(part) < 4 or part in words or part in allowed:
                 continue
-            if _strip_affixes_known(part, words):
+            if _strip_affixes_known(part, words) or _is_compound(part, words):
                 continue
             if part.endswith("s") and part[:-1] in words:
                 continue
@@ -383,7 +398,10 @@ def _official_host(host: str) -> bool:
 # --- 6. outcome guarantees -------------------------------------------------------------
 
 _GUARANTEE_RE = re.compile(
-    r"\b(?:guarantee[sd]?|guaranteed|assured\s+(?:of|that)|definitely\s+(?:be\s+)?"
+    # "bank / credit / performance / sovereign guarantee" names an instrument, not a promise.
+    r"\b(?:guaranteed|"
+    r"(?<!\bbank )(?<!\bcredit )(?<!\bperformance )(?<!\bsovereign )guarantees?|"
+    r"assured\s+(?:of|that)|definitely\s+(?:be\s+)?"
     r"(?:refunded|paid|approved|settled|resolved)|certainly\s+(?:be\s+)?(?:refunded|paid|approved)|"
     r"100\s*%\s*(?:refund|success|approval))\b",
     re.IGNORECASE,
@@ -400,6 +418,40 @@ def guarantee_issues(letter: str, user_text: str) -> list[str]:
         + ", ".join(sorted(set(found))[:4])
         + "); phrase the relief as a request."
     ]
+
+
+# Applied in order; each pattern covers one grammatical use of a matched span.
+_GUARANTEE_REWRITES: tuple[tuple[str, str], ...] = (
+    (r"\b(?:will|shall)\s+(?:definitely|certainly)\b", "should"),
+    (r"\b(?:definitely|certainly)\s+(?=(?:be\s+)?(?:refunded|paid|approved|settled|resolved))", ""),
+    (r"\b(am|is|are|be)\s+assured\s+(of|that)\b", r"\1 hopeful \2"),
+    (r"\bassured\s+of\b", "told of"),
+    (r"\bassured\s+that\b", "stated that"),
+    (r"\b100\s*%\s*(?=(?:refund|success|approval))", "full "),
+    (r"\b(is|are|be|been|being|was|were)\s+guaranteed\b", r"\1 due"),
+    (r"\bguaranteed\b", "promised"),
+    (r"\bguarantees\b", "provides for"),
+    (r"\ba\s+guarantee\b", "an assurance"),
+    (r"\b(the|any|no|written)\s+guarantee\b", r"\1 assurance"),
+    (r"\bguarantee\b", "ensure"),
+)
+_INSTRUMENT_GUARANTEE_RE = re.compile(
+    r"\b(?:bank|credit|performance|sovereign)\s+guarantees?\b", re.IGNORECASE
+)
+
+
+def repair_guarantees(text: str, user_text: str) -> str:
+    """Rephrase outcome promises; leave instrument names and clean text untouched."""
+    if _GUARANTEE_RE.search(user_text or "") or not _GUARANTEE_RE.search(text):
+        return text
+    # Split on instrument names so the rewrites cannot touch them.
+    parts = _INSTRUMENT_GUARANTEE_RE.split(text)
+    names = _INSTRUMENT_GUARANTEE_RE.findall(text)
+    for i, part in enumerate(parts):
+        for pattern, repl in _GUARANTEE_REWRITES:
+            part = re.sub(pattern, repl, part, flags=re.IGNORECASE)
+        parts[i] = part
+    return "".join(p + n for p, n in zip(parts, [*names, ""], strict=True))
 
 
 # --- 7. deterministic repair of residual grounding defects -------------------------------
@@ -545,7 +597,7 @@ def foreign_tokens(letter: str, allowed_texts: list[str]) -> list[str]:
         for part in [p for p in re.split(r"['\-]", tok) if p]:
             if len(part) < 4 or part in words or part in allowed:
                 continue
-            if _strip_affixes_known(part, words):
+            if _strip_affixes_known(part, words) or _is_compound(part, words):
                 continue
             if part.endswith("s") and part[:-1] in words:
                 continue
@@ -553,9 +605,15 @@ def foreign_tokens(letter: str, allowed_texts: list[str]) -> list[str]:
     return sorted(set(bad))
 
 
-def repair_foreign_tokens(text: str, allowed_texts: list[str]) -> str:
-    for tok in foreign_tokens(text, allowed_texts):
-        text = re.sub(r"(?<![\w])" + re.escape(tok) + r"(?![\w])", "", text)
+def repair_foreign_tokens(text: str) -> str:
+    """Strip non-Latin foreign-script characters only.
+
+    Unknown Latin words are never deleted (that truncates sentences); ``language_issues``
+    flags them for the corrective retry instead.
+    """
+    if not _FOREIGN_SCRIPT_RE.search(text):
+        return text
+    text = _FOREIGN_SCRIPT_RE.sub("", text)
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r"[ \t]+([,.;:])", r"\1", text)
     text = re.sub(r"(?m)^[ \t]+", "", text)
@@ -642,11 +700,10 @@ def repair_draft(
     support_texts: list[str],
 ) -> tuple[str, str]:
     """Deterministically remove residual grounding defects after the corrective retry."""
-    allowed = [user_text, *support_texts]
     body = repair_enclosure_claims(draft_body)
     body = repair_charged_terms(body, user_text)
     diag = repair_charged_terms(diagnosis, user_text)
-    body = repair_foreign_tokens(body, allowed)
+    body = repair_foreign_tokens(body)
     body = repair_invented_dates(body, user_text, support_texts)
     body = repair_unsupported_references(body, support_texts)
     body = repair_quoted_titles(body, support_texts)
@@ -661,8 +718,8 @@ def repair_draft(
     diag = repair_mislabelled_transaction(diag, user_text)
     body = repair_off_topic_citations(body, user_text)
     diag = repair_off_topic_citations(diag, user_text)
-    if _GUARANTEE_RE.search(user_text or "") is None:
-        body = re.sub(r"\bguarantee[sd]?\b", "request", body, flags=re.IGNORECASE)
+    body = repair_guarantees(body, user_text)
+    diag = repair_guarantees(diag, user_text)
     return body, diag
 
 
@@ -789,16 +846,19 @@ _TOPIC_STOP = set(
     "framework customer customers regulated entities general provisions clause clauses para paras "
     "loan loans card cards account accounts".split()
 )
-_TOPIC_GENERIC = {
-    "document", "release", "repayment", "lending", "personal", "responsible", "payment",
-    "charge", "levy", "penalty", "rate", "nbfc", "information", "delayed", "liability",
-    "limiting", "protection", "banking", "electronic", "timeline", "grievance", "escalation",
-    "final", "instruction", "online", "transfer", "mark", "management", "system", "portal",
-    "tracking", "lodging", "authority", "appeal", "appellate", "financial", "responsibilitie",
-    "employing", "outsourcing", "failed", "turn", "around", "harmonisation", "debit",
-    "issuance", "march", "updation", "bank", "commercial", "scheduled", "accounting", "part",
-    "inspection", "membership", "contribution", "erroneou", "award", "filtering", "retained",
-    "test", "travel", "cpgram",
+# Distinctive subject words per circular. Deliberately explicit: a circular that is not listed
+# never has sentences removed, and adding a corpus document cannot change another's subjects.
+_CIRCULAR_SUBJECTS: dict[str, str] = {
+    "EPFO-PENSION-MANUAL-2024": "pension",
+    "EPFO-FAQ-JOINT-DECLARATION": "father",
+    "EPFO-FORM31-ADVANCES": "advance composite",
+    "EPFO-BANK-KYC-MISMATCH-REJECTION": "ifsc",
+    "EPFO-EPS-1995-CEILING-RECTIFICATION": "annexure ceiling wage",
+    "EPFO-JD-SOP-V3-2024": "overlapping",
+    "DBR.No.Leg.BC.78/09.07.005/2017-18": "unauthorised",
+    "DNBR.PD.CC.No.101/03.10.001/2019-20": "floating foreclosure",
+    "DOR.ORG.REC.65/21.04.158/2022-23": "agent recovery",
+    "DoR.MCS.REC.38/01.01.001/2023-24": "immovable movable property",
 }
 _TOPIC_SYNONYMS: dict[str, set[str]] = {
     "property": {"deed", "title", "mortgage", "collateral", "security"},
@@ -860,29 +920,6 @@ def _ref_key(text: str) -> str:
     return re.sub(r"\s+", "", text or "").lower()
 
 
-@lru_cache(maxsize=1)
-def corpus_subject_tokens() -> dict[str, frozenset[str]]:
-    """circular_no -> title words that are unique to that circular and name its subject."""
-    try:
-        from collections import Counter
-
-        from ingest.seed_data import all_seed_documents
-
-        titles: dict[str, str] = {}
-        for d in all_seed_documents():
-            titles.setdefault(str(d.get("circular_no") or ""), str(d.get("title") or ""))
-        df: Counter[str] = Counter()
-        for t in titles.values():
-            df.update(_topic_tokens(t))
-        return {
-            c: frozenset(w for w in _topic_tokens(t) if df[w] == 1 and w not in _TOPIC_GENERIC)
-            for c, t in titles.items()
-            if c
-        }
-    except Exception:
-        return {}
-
-
 def _subject_supported(subject: frozenset[str], user_tokens: set[str]) -> bool:
     for w in subject:
         if w in user_tokens or (_TOPIC_SYNONYMS.get(w, set()) & user_tokens):
@@ -905,7 +942,8 @@ def _off_topic_sentence(sentence: str, user_tokens: set[str], need_words: bool) 
     """
     key = _ref_key(sentence)
     stoks = _topic_tokens(sentence)
-    for circular, subject in corpus_subject_tokens().items():
+    for circular, words in _CIRCULAR_SUBJECTS.items():
+        subject = frozenset(words.split())
         if not subject or _ref_key(circular) not in key:
             continue
         if need_words and not stoks & subject:

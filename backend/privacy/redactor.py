@@ -25,14 +25,15 @@ _LABELLED: list[tuple[str, re.Pattern[str]]] = [
     (
         "uan",
         re.compile(
-            r"\b(?:UAN|U\.A\.N\.?)[:\s#\-]*([0-9]{4}\s?[0-9]{4}\s?[0-9]{4})\b",
+            r"\b(?:UAN|U\.A\.N\.?)[:\s#\-]*([0-9]{4}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4})\b",
             re.IGNORECASE,
         ),
     ),
     (
         "aadhaar",
         re.compile(
-            r"\b(?:Aadhaar|Aadhar|UIDAI|UID)[:\s#\-]*([2-9][0-9]{3}\s?[0-9]{4}\s?[0-9]{4})\b",
+            r"\b(?:Aadhaar|Aadhar|UIDAI|UID)[:\s#\-]*"
+            r"([2-9][0-9]{3}[\s\-]?[0-9]{4}[\s\-]?[0-9]{4})\b",
             re.IGNORECASE,
         ),
     ),
@@ -72,11 +73,11 @@ _UNLABELLED: list[tuple[str, re.Pattern[str]]] = [
     (
         "phone",
         re.compile(
-            r"(?<!\d)(?:\+91[\s\-]?)?[6-9]\d{9}(?!\d)"
+            r"(?<!\d)(?:\+91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}(?!\d)"
         ),
     ),
     # Remaining 12-digit Indian ID-like numbers (UAN or Aadhaar without a label).
-    ("uan", re.compile(r"(?<!\d)(?:[0-9]{4}\s[0-9]{4}\s[0-9]{4}|[0-9]{12})(?!\d)")),
+    ("uan", re.compile(r"(?<!\d)(?:[0-9]{4}([\s\-])[0-9]{4}\1[0-9]{4}|[0-9]{12})(?!\d)")),
     ("bank", re.compile(r"(?<!\d)[0-9]{11,18}(?!\d)")),
 ]
 

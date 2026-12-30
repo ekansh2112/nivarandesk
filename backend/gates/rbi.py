@@ -20,6 +20,9 @@ CMS_URL = "https://cms.rbi.org.in"
 SCHEME_2026_URL = "https://rbidocs.rbi.org.in/rdocs/content/pdfs/SCHEME16012026_A.pdf"
 FAQ_2026_URL = "https://m.rbi.org.in/commonperson/English/Scripts/FAQs.aspx?Id=3407"
 CRPC_EMAIL = "crpc@rbi.org.in"
+NHB_URL = "https://grids.nhbonline.org.in/"
+CONSUMER_HELPLINE_URL = "https://consumerhelpline.gov.in/"
+RE_NODAL_PORTAL = "Regulated Entity's Principal Nodal Officer / Internal Ombudsman"
 
 NOT_COVERED = frozenset({"hfc", "other"})
 _APPEAL_INTENT_RE = re.compile(
@@ -74,6 +77,12 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
                 "the Scheme is excluded from the purview of the Scheme."
             ),
             recommended_channel="NOT_RB_IOS",
+            portal_name=(
+                "NHB Grievance Portal (GRIDS)"
+                if req.entity_type == "hfc"
+                else "The entity's Grievance Officer / supervising regulator"
+            ),
+            portal_url=NHB_URL if req.entity_type == "hfc" else CONSUMER_HELPLINE_URL,
             next_action=(
                 "For HFCs, approach the NHB grievance channel. For other entities, use the "
                 "regulator that actually supervises them."
@@ -209,6 +218,7 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
                         "period of limitation prescribed under the Limitation Act, 1963, for such claims."
                     ),
                     recommended_channel="LIMITATION_RISK",
+                    portal_name=RE_NODAL_PORTAL,
                     days_elapsed=days,
                     next_action=(
                         "Take legal advice. The Ombudsman is likely to reject on limitation; a "
@@ -265,6 +275,7 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
                 "communication from the concerned Regulated Entity, whichever is later."
             ),
             recommended_channel="WINDOW_CLOSED",
+            portal_name=RE_NODAL_PORTAL,
             days_elapsed=days,
             days_remaining=0,
             next_action=(

@@ -35,6 +35,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["backend*", "ingest*", "evals*"]
 
+[tool.setuptools.package-data]
+"backend.drafting" = ["english_words.txt.gz"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["backend/tests"]

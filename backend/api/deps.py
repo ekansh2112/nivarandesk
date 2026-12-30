@@ -9,12 +9,14 @@ from backend.credits.meter import hash_subject
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
+    """Caller address. Only the rightmost X-Forwarded-For hop (added by the trusted reverse
+    proxy) is used; anything to its left is client-supplied and spoofable."""
+    forwarded = ",".join(request.headers.getlist("x-forwarded-for")).split(",")[-1].strip()
     if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client:
+        return forwarded
+    if request.client and request.client.host:
         return request.client.host
-    return "0.0.0.0"
+    return "unknown"
 
 
 def identities(

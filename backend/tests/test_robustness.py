@@ -170,7 +170,7 @@ def test_repair_removes_residual_defects_generically() -> None:
     from backend.drafting.grounding import repair_draft
 
     body = (
-        "To, The Ombudsman,\n melalui CMS\n\n"
+        "To, The Ombudsman,\n 通过 CMS\n\n"
         "My account was frozen on 3 March 2023. I have attached a copy of my complaint.\n"
         "The agents subjected me to harassment.\n\n"
         "Enclosures (attach if available):\n- [Copy of complaint]\n"
@@ -181,7 +181,7 @@ def test_repair_removes_residual_defects_generically() -> None:
         user_text="my account was frozen on 3 March and agents kept calling me",
         support_texts=[],
     )
-    assert "melalui" not in fixed
+    assert "通过" not in fixed
     assert "attached" not in fixed.split("Enclosures")[0]
     assert "2023" not in fixed and "[INSERT YEAR]" in fixed
     assert "harass" not in fixed.lower() and "harass" not in diag.lower()

@@ -30,7 +30,7 @@ _INSURANCE_RE = re.compile(
     r"bajaj\s*allianz|tata\s*aig|new\s*india\s*assurance|united\s*india\s*insurance|"
     r"oriental\s*insurance|national\s*insurance|\blic\b|irdai|bima\s*bharosa|"
     r"health\s*insurance|term\s*insurance|life\s*insurance|motor\s*insurance|car\s*insurance|"
-    r"mediclaim|cashless\s*(?:claim|rejection|hospital)|pre-?authori[sz]ation|\btpa\b|"
+    r"mediclaim|cashless\s*(?:claim|rejection|hospital)|\btpa\b|"
     r"insurance\s*(?:claim|policy|company|ombudsman)|pre-?existing\s*disease)\b",
     re.IGNORECASE,
 )
@@ -63,13 +63,52 @@ _BANK_OR_EPFO_RE = re.compile(
 )
 
 
+# Freeze wording that is about someone else's account, not the complainant's own.
+_OTHER_PARTY = (
+    r"\b(?:fraudster|scammer|recipient|beneficiary|receiver|payee|accused|culprit|mule)"
+    r"(?:'s|s'|’s|s’)?"
+)
+_OTHER_FREEZE_RES = (
+    # "freeze the fraudster's account"
+    re.compile(
+        r"\b(?:freez\w*|froze|frozen|lien)\b(?:(?!\bmy\b)[^.!?,;]){0,30}?" + _OTHER_PARTY,
+        re.IGNORECASE,
+    ),
+    # "the beneficiary account has not been frozen"
+    re.compile(
+        _OTHER_PARTY + r"(?:(?!\b(?:my|i)\b)[^.!?,;]){0,40}?\b(?:freez\w*|frozen|lien)\b",
+        re.IGNORECASE,
+    ),
+)
+# The complainant asking for a freeze ("asked the bank to freeze the account").
+_FREEZE_REQUEST_RE = re.compile(
+    r"\b(?:ask(?:ed|ing)?|request(?:ed|ing)?|told|urged)\b(?:(?!\bmy\b)[^.!?]){0,60}?"
+    r"\bto\s+(?:immediately\s+)?(?:freeze|block|hold|mark\s+(?:a\s+)?lien)\b(?![^.!?,;]{0,30}\bmy\b)",
+    re.IGNORECASE,
+)
+
+
+def _own_freeze_text(text: str) -> str:
+    """``text`` without freeze wording that targets another party's account."""
+
+    def drop_request(m: re.Match[str]) -> str:
+        # "Police asked the bank to freeze the account" is a law-enforcement freeze.
+        before = re.split(r"[.!?]|\band\b", text[: m.start()])[-1]
+        return m.group(0) if _LEA_RE.search(before) else " "
+
+    text = _FREEZE_REQUEST_RE.sub(drop_request, text)
+    for pattern in _OTHER_FREEZE_RES:
+        text = pattern.sub(" ", text)
+    return text
+
+
 def detect_out_of_scope(req: GateRequest) -> GateResult | None:
     text = (req.summary or "").strip()
     if not text:
         return None
 
     # 1. Police / Cyber Crime / Court account freeze or lien
-    if _LEA_RE.search(text) and _FREEZE_RE.search(text):
+    if _LEA_RE.search(text) and _FREEZE_RE.search(_own_freeze_text(text)):
         return GateResult(
             status="out_of_scope",
             track=req.track,

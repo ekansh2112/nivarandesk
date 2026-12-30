@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from backend.budget.gemini import GeminiClient, parse_json_object, safe_error_detail
+from backend.budget.ledger import BudgetExceeded
 from backend.budget.providers import ProvidersExhausted
 from backend.drafting.grounding import (
     addressee_issues,
@@ -164,12 +165,61 @@ _CHANNEL_ADDRESSEE: dict[str, str] = {
 }
 
 FOLLOWUP_INSTRUCTIONS = """FOLLOW-UP REBUTTAL RULES:
-- Directly quote or address the institution's stated rejection reason, closure remark, or response from <followup>.
-- Challenge generic, template, or non-speaking closures that fail to answer the complainant's specific facts.
-- Demand disclosure of the specific underlying records, audit logs, system/transaction logs, or documentary proof the institution relies on to justify its rejection.
+- First decide what <followup> contains: an institution's reply or rejection, a question, a request to change the draft, or added facts.
+- Only if <followup> reports an institution's reply, rejection or closure remark: directly quote or address the stated rejection reason or response, challenge generic or non-speaking closures, demand the underlying records, audit logs or documentary proof relied on, and request a reasoned speaking order.
+- Otherwise: answer the question, apply the requested change, or add the new facts directly. Never invent a reply, rejection or closure that the user did not report.
 - Restate the applicable regulatory obligations, turnaround timelines, compensation/penalty rules, and burden of proof strictly from the retrieved <source> blocks.
-- Request a reasoned speaking order, full documentary disclosure, and the specific relief or escalation sought.
+- State the specific relief or escalation sought.
 - Maintain strict forum alignment and do not introduce any citations outside the retrieved <source> blocks."""
+
+_REPLY_REPORT_RE = re.compile(
+    r"\b(?:bank|nbfc|lender|company|they|entity|branch|nodal\s+officer)\b[^.]{0,40}?"
+    r"\b(?:replied|responded|rejected|refused|denied|declined|closed)\b"
+    r"|\b(?:received|got)\b[^.]{0,30}?\b(?:reply|response|rejection)\b"
+    r"|\b(?:my\s+)?(?:complaint|claim|request)\s+(?:was|is|has\s+been|got)\s+"
+    r"(?:rejected|closed|denied)\b",
+    re.IGNORECASE,
+)
+_NO_REPLY_RE = re.compile(r"\b(?:no|not|never|nothing|without|if)\b|n't\b", re.IGNORECASE)
+
+
+def reports_institution_reply(followup: str) -> bool:
+    """True when a follow-up states (not asks or supposes) that the institution has answered."""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", followup or ""):
+        if sentence.rstrip().endswith("?"):
+            continue
+        m = _REPLY_REPORT_RE.search(sentence)
+        # Negation just before or inside the match means no reply is being reported.
+        if m and not _NO_REPLY_RE.search(sentence[max(0, m.start() - 25) : m.end()]):
+            return True
+    return False
+
+
+def gate_after_followup(gate: GateResult, followup: str) -> GateResult:
+    """Re-evaluate a waiting gate when the follow-up reports the institution's reply.
+
+    Only WAIT_FOR_RE is upgraded: the written complaint and its date are already on record,
+    and any reply to it ends the waiting period (Clause 10(1)(f)).
+    """
+    if gate.recommended_channel != "WAIT_FOR_RE" or not reports_institution_reply(followup):
+        return gate
+    return gate.model_copy(
+        update={
+            "status": "eligible",
+            "eligible_now": True,
+            "reason_code": "REPLY_REPORTED_IN_FOLLOWUP",
+            "reason": (
+                "You report that the Regulated Entity has replied. If you are not satisfied with "
+                "that reply, you may file on the CMS portal without waiting out the 30 days."
+            ),
+            "recommended_channel": "RBI_CMS",
+            "days_remaining": None,
+            "next_action": (
+                "File on https://cms.rbi.org.in, attaching your complaint acknowledgement and "
+                "the reply."
+            ),
+        }
+    )
 
 
 def channel_addressee_instruction(gate: GateResult) -> str:
@@ -318,6 +368,8 @@ def build_deterministic_pack(
     chunks: list[RetrievedChunk],
     redacted_summary: str,
 ) -> PackResult:
+    if _is_scope_rejection(gate):
+        return _build_out_of_scope_pack(gate=gate, chunks=chunks, redacted_summary=redacted_summary)
     citations = [
         Citation(
             chunk_id=c.id,
@@ -355,6 +407,11 @@ def build_deterministic_pack(
     )
 
 
+def _is_scope_rejection(gate: GateResult) -> bool:
+    """Not an RBI/EPFO matter at all, as opposed to a procedural RBI/EPFO bar."""
+    return gate.reason_code.startswith(("OUT_OF_SCOPE_", "INPUT_"))
+
+
 async def generate_pack(
     *,
     gemini: GeminiClient | None,
@@ -363,18 +420,27 @@ async def generate_pack(
     redacted_summary: str,
     followup_question: str | None = None,
 ) -> PackResult:
-    if gate.status == "out_of_scope":
-        return _build_out_of_scope_pack(gate=gate, chunks=chunks, redacted_summary=redacted_summary)
     base = build_deterministic_pack(
         gate=gate, chunks=chunks, redacted_summary=redacted_summary
     )
-    if gemini is None or not gemini.enabled:
+    if gemini is None or not gemini.enabled or _is_scope_rejection(gate):
         return base
 
     system_prompt = build_system_prompt(gate)
     context = format_context(chunks)
+    gate_label = "Gate result (immutable facts — do not contradict)"
+    if (
+        followup_question
+        and gate.recommended_channel in ("WAIT_FOR_RE", "COMPLAIN_TO_RE")
+        and reports_institution_reply(followup_question)
+    ):
+        gate_label = (
+            "Earlier gate result (computed before the institution's reply reported in <followup>; "
+            "where they differ, the reported reply is newer: address it and state the next "
+            "escalation step)"
+        )
     user = (
-        f"Gate result (immutable facts — do not contradict):\n{gate.model_dump_json()}\n\n"
+        f"{gate_label}:\n{gate.model_dump_json()}\n\n"
         f"{context}\n\n"
         f"<user_case_input>\n{redacted_summary[:2000]}\n</user_case_input>\n"
     )
@@ -397,7 +463,7 @@ async def generate_pack(
             temperature=DRAFT_TEMPERATURE,
             response_schema=PACK_SCHEMA,
         )
-    except ProvidersExhausted:
+    except (ProvidersExhausted, BudgetExceeded):
         raise
     except Exception as exc:
         logger.warning(
@@ -424,6 +490,7 @@ async def generate_pack(
         retrieved=chunks,
         proposed=proposed if isinstance(proposed, list) else [],
         draft_body=draft_body_raw or base.draft_body,
+        gate_facts=gate.model_dump_json(),
     )
     if not verification.valid:
         validation_issues.append(
@@ -485,6 +552,7 @@ async def generate_pack(
         retrieved=chunks,
         proposed=proposed if isinstance(proposed, list) else [],
         draft_body=draft_body,
+        gate_facts=gate.model_dump_json(),
     )
 
     # Deterministic repair of residual grounding defects (the retry may not have fixed them).
@@ -547,41 +615,151 @@ def _as_str_list(value: object) -> list[str]:
     return [str(v) for v in value if str(v).strip()][:12]
 
 
+_RE_OFFICER = "The Grievance Redressal Officer / Nodal Officer\n[INSERT BANK / ENTITY NAME]"
+_RE_PRINCIPAL = "The Principal Nodal Officer\n[INSERT BANK / ENTITY NAME]"
+_EPFO_OFFICE = "The Regional Provident Fund Commissioner\n[INSERT CONCERNED EPFO OFFICE]"
+_PRIOR = "I had complained to you / the entity (complaint reference [INSERT REFERENCE NUMBER])"
+
+# recommended_channel -> (addressee, subject, opening statement, prayer). An opening may only
+# assert what the gate facts establish for that channel. Same channels as _CHANNEL_ADDRESSEE.
+_TEMPLATE_PARTS: dict[str, tuple[str, str, str, str]] = {
+    "RBI_CMS": (
+        "The Reserve Bank Ombudsman\nvia CMS portal (https://cms.rbi.org.in)",
+        "Complaint of deficiency in service",
+        "I first complained to the Regulated Entity on [INSERT DATE] (complaint reference "
+        "[INSERT REFERENCE NUMBER]). This is not a duplicate of a pending Ombudsman complaint.",
+        "Please examine the deficiency in service and direct the Regulated Entity to redress it.",
+    ),
+    "RBI_APPELLATE_AUTHORITY": (
+        "The Appellate Authority\nExecutive Director, Consumer Education and Protection "
+        "Department, Reserve Bank of India (via https://cms.rbi.org.in)",
+        "Appeal against the Ombudsman decision",
+        "I appeal against the decision in complaint number [INSERT CMS COMPLAINT NUMBER], "
+        "received on [INSERT DATE].",
+        "Please review the decision and grant appropriate relief.",
+    ),
+    "WAIT_FOR_RE": (
+        _RE_OFFICER,
+        "Reminder on my pending complaint",
+        _PRIOR + " and have not received a reply.",
+        "Please resolve the complaint and reply in writing within the applicable timeline.",
+    ),
+    "COMPLAIN_TO_RE": (
+        _RE_OFFICER,
+        "Formal complaint of deficiency in service",
+        "I am submitting this written complaint about the matter below.",
+        "Please register this complaint, give me an acknowledgement number, and resolve it.",
+    ),
+    "TRACK_EXISTING": (
+        "The Office of the Reserve Bank Ombudsman\nvia CMS portal (https://cms.rbi.org.in)",
+        "Status follow-up on an existing complaint",
+        "I refer to my existing complaint number [INSERT CMS COMPLAINT NUMBER]. This is a status "
+        "follow-up and not a fresh complaint.",
+        "Please inform me of the current status and the next step.",
+    ),
+    "LIMITATION_RISK": (
+        _RE_PRINCIPAL,
+        "Request for review of my complaint",
+        _PRIOR + ". I am aware that the delay since the cause of action may affect limitation.",
+        "Please condone the delay where permissible and review the matter for redress.",
+    ),
+    "WINDOW_CLOSED": (
+        _RE_PRINCIPAL,
+        "Request for review and settlement",
+        _PRIOR + ". The window for escalating it to the Ombudsman has closed.",
+        "Please review the matter at a senior level and settle it.",
+    ),
+    "NOT_RB_IOS": (
+        "The Grievance Redressal Officer\n[INSERT ENTITY NAME]",
+        "Formal grievance",
+        "I am submitting this written grievance about the matter below.",
+        "Please register this grievance, give me an acknowledgement number, and resolve it.",
+    ),
+    "EPFIGMS": (
+        "The Regional Provident Fund Commissioner\n(via EPFiGMS, https://epfigms.gov.in)",
+        "Request for time-bound settlement / speaking order",
+        "I submit this grievance about my Provident Fund matter.",
+        "Please settle the matter without further delay or issue a reasoned speaking order.",
+    ),
+    "CPGRAMS": (
+        "The Grievance Officer, EPFO (Ministry of Labour & Employment)\n"
+        "(via CPGRAMS, https://pgportal.gov.in)",
+        "Escalation of an unsatisfactory EPFiGMS closure",
+        "My EPFiGMS grievance (registration number [INSERT REGISTRATION NUMBER]) was closed "
+        "without satisfactory redress.",
+        "Please have the grievance re-examined and issue a reasoned speaking order.",
+    ),
+    "EPFO_FIELD_OFFICE_CLOSED_EST": (
+        _EPFO_OFFICE,
+        "Request for field-office verification (closed or unresponsive establishment)",
+        "My establishment is closed or unresponsive and cannot complete the required approval.",
+        "Please verify my records at the field office and process my request.",
+    ),
+    "JOINT_DECLARATION": (
+        _EPFO_OFFICE,
+        "Request for member profile / KYC correction",
+        "My member records need correction.",
+        "Please tell me the required documents and process the correction.",
+    ),
+    "SEED_KYC": (
+        "The Employer / EPFO Field Office\n[INSERT EMPLOYER OR EPFO OFFICE]",
+        "Request for KYC seeding and verification",
+        "My KYC details need to be seeded and verified before my claim can be processed.",
+        "Please complete the KYC seeding and verification.",
+    ),
+    "MARK_EXIT": (
+        "The Employer / EPFO Field Office\n[INSERT EMPLOYER OR EPFO OFFICE]",
+        "Request to update Date of Exit",
+        "My Date of Exit is not updated in my member records.",
+        "Please update the Date of Exit so that my claim or transfer can proceed.",
+    ),
+    "FILE_CLAIM": (
+        _EPFO_OFFICE,
+        "Representation accompanying my claim",
+        "This representation accompanies my claim submission.",
+        "Please register and process my claim within the prescribed time.",
+    ),
+    "WAIT_CHARTER_SLA": (
+        _EPFO_OFFICE,
+        "Status reminder on my pending claim",
+        "My claim is pending and I seek its status.",
+        "Please update me on the status and process the claim within the standard window.",
+    ),
+}
+_TEMPLATE_PARTS["CPGRAMS_RTI"] = _TEMPLATE_PARTS["CPGRAMS"]
+
+
 def _template_draft(gate: GateResult, summary: str) -> str:
     today = date.today().isoformat()
+    addressee, subject, opening, prayer = _TEMPLATE_PARTS.get(
+        gate.recommended_channel,
+        (
+            gate.portal_name,
+            "Grievance",
+            "I submit this grievance. Relevant date: [INSERT DATE].",
+            "Please look into this matter and reply in writing.",
+        ),
+    )
     if gate.track == "EPFO":
-        return (
-            f"To\nThe Regional Provident Fund Commissioner\n(via EPFiGMS / CPGRAMS)\n\n"
-            f"Date: {today}\n\n"
-            f"Subject: Request for time-bound settlement / speaking order — "
-            f"{gate.applicable_scheme} ({gate.rule_ref})\n\n"
-            f"Respected Sir/Madam,\n\n"
-            f"1. I am a contributing member of the Employees' Provident Fund. "
-            f"Please identify my account using {PII_PLACEHOLDERS['uan']} "
-            f"(filled by me locally; not stored by this tool).\n\n"
-            f"2. Facts (anonymised): {summary[:600] or 'As in the attached claim / rejection.'}\n\n"
-            f"3. Applicable rule: {gate.source_clause}\n"
-            f"   Source: {gate.source_url}\n\n"
-            f"4. Prayer: {gate.next_action}\n\n"
-            f"This representation is made in my personal capacity. "
-            f"NivaranDesk is an independent informational aid and is not affiliated with EPFO.\n\n"
-            f"Yours faithfully,\n[INSERT YOUR NAME]\n[INSERT YOUR MOBILE]\n[INSERT YOUR EMAIL]\n"
-        )
+        identifier = f"My UAN is {PII_PLACEHOLDERS['uan']}."
+        facts = "[DESCRIBE WHAT HAPPENED]"
+        regulator = "EPFO"
+    else:
+        identifier = f"Account / card reference: {PII_PLACEHOLDERS['bank']}."
+        facts = "[DESCRIBE WHAT HAPPENED]"
+        regulator = "RBI"
     return (
-        f"To\nThe Reserve Bank Ombudsman\nvia CMS portal ({gate.portal_url})\n\n"
+        f"To\n{addressee}\n\n"
         f"Date: {today}\n\n"
-        f"Subject: Complaint under {gate.applicable_scheme} — deficiency in service "
-        f"({gate.rule_ref})\n\n"
+        f"Subject: {subject} ({gate.rule_ref})\n\n"
         f"Respected Sir/Madam,\n\n"
-        f"1. I first complained to the Regulated Entity and hold the acknowledgement. "
-        f"Account / card reference: {PII_PLACEHOLDERS['bank']}.\n\n"
-        f"2. Facts (anonymised): {summary[:600] or 'As in the attached RE complaint / reply.'}\n\n"
-        f"3. Maintainability: {gate.source_clause}\n"
-        f"   Scheme document: {gate.source_url}\n\n"
-        f"4. Prayer: Examine the deficiency in service and direct the RE to "
-        f"{gate.next_action}\n\n"
-        f"I confirm this is not a duplicate of a pending Ombudsman complaint. "
-        f"NivaranDesk is an independent informational aid and is not affiliated with RBI.\n\n"
+        f"1. {opening} {identifier}\n\n"
+        f"2. Facts (anonymised): {summary[:600] or facts}\n\n"
+        f"3. Applicable rule: {gate.source_clause}\n"
+        f"   Source: {gate.source_url}\n\n"
+        f"4. Prayer: {prayer}\n\n"
+        f"NivaranDesk is an independent informational aid and is not affiliated with "
+        f"{regulator}.\n\n"
         f"Yours faithfully,\n[INSERT YOUR NAME]\n[INSERT YOUR MOBILE]\n[INSERT YOUR EMAIL]\n"
     )
 
@@ -618,6 +796,17 @@ def _ladder(gate: GateResult) -> list[str]:
             "3. EPFiGMS (https://epfigms.gov.in/) — Regional PF Commissioner (Grievances).",
             "4. CPGRAMS (https://pgportal.gov.in/) if EPFiGMS is closed without a speaking order.",
             "5. RTI to the CPIO (https://rtionline.gov.in/) seeking file notings under s.6(1).",
+        ]
+    if gate.recommended_channel == "NOT_RB_IOS":
+        return [
+            "1. Written grievance to the entity's Grievance Redressal Officer; keep acknowledgement.",
+            f"2. Escalate to {gate.portal_name} ({gate.portal_url}).",
+            "3. RB-IOS does not cover this entity, so do not file it with the RBI Ombudsman.",
+        ]
+    if gate.recommended_channel in ("WINDOW_CLOSED", "LIMITATION_RISK"):
+        return [
+            "1. Written representation to the entity's Principal Nodal Officer / Internal Ombudsman.",
+            "2. If unresolved, take legal advice on civil or consumer-forum remedies.",
         ]
     return [
         "1. Written complaint to the Regulated Entity; keep acknowledgement.",
@@ -675,7 +864,7 @@ def _build_out_of_scope_pack(
         )
         checklist = [
             "Written request to the bank for NCRP acknowledgement number, IO contact, and police station details",
-            "Bank statement & P2P platform trade/invoice receipts proving genuine sale of goods/assets",
+            "Bank statement & proof of legitimate source of funds / transaction receipts",
             "KYC documents (Aadhaar/PAN) for submitting representation to the investigating Cyber Crime Police Station",
             f"Official portal: {gate.portal_name} — {gate.portal_url}",
         ]

@@ -25,24 +25,6 @@ RETRY_BACKOFF_SECONDS = (1.0, 2.5)
 _KEY_QS = re.compile(r"([?&](?:key|api_key|access_token)=)[^&\s'\"\]]+", re.I)
 
 
-_KEY_REJECTED_MARKERS = (
-    "api key not valid",
-    "api_key_invalid",
-    "api key expired",
-    "api_key_expired",
-    "api_key_service_blocked",
-    "permission_denied",
-)
-
-
-def key_rejected(status: int, text: str) -> bool:
-    """True when the upstream refused the API key itself, not the request."""
-    if status in (401, 403):
-        return True
-    low = (text or "").lower()
-    return status == 400 and any(m in low for m in _KEY_REJECTED_MARKERS)
-
-
 def safe_error_detail(exc: BaseException, secret: str | Sequence[str] | None = None) -> str:
     """Exception text safe for logs: strips request URLs (which may carry ?key=) and any API key."""
     secrets = [secret] if isinstance(secret, str) else list(secret or [])
