@@ -748,6 +748,7 @@ _CLAIM_TYPE_TOPICS = {
     "eps": "pension eps",
     "joint_declaration": "joint declaration",
     "kyc": "kyc bank",
+    "transfer": "transfer exit joint declaration",
 }
 
 
@@ -757,6 +758,7 @@ def _request_facts(payload: GateIn) -> str:
         payload.entity_type or "",
         payload.rejection_code or "",
         "father name mismatch" if payload.father_name_mismatch else "",
+        "exit transfer" if payload.doe_present is False else "",
     ]
     return " ".join(p for p in parts if p)
 

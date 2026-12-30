@@ -312,3 +312,19 @@ def test_gate_citations_use_form_facts() -> None:
     assert [c["chunk_id"] for c in _gate_citations([advance, jd], summary, _request_facts(father))] == [
         "c-jd"
     ]
+
+
+def test_gate_citations_keep_transfer_sources() -> None:
+    jd_sop = replace(CHUNK, id="c-sop", circular_no="EPFO-JD-SOP-V3-2024")
+    jd_faq = replace(CHUNK, id="c-faq", circular_no="EPFO-FAQ-JOINT-DECLARATION")
+    advance = replace(CHUNK, id="c-adv", circular_no="EPFO-FORM31-ADVANCES")
+    summary = "Form 13 submitted in March, still pending with no response."
+    assert _gate_citations([jd_sop, jd_faq], summary) == []
+    for payload in (
+        GateIn(track="EPFO", summary=summary, claim_type="transfer"),
+        GateIn(track="EPFO", summary=summary, doe_present=False),
+    ):
+        facts = _request_facts(payload)
+        ids = [c["chunk_id"] for c in _gate_citations([jd_sop, jd_faq, advance], summary, facts)]
+        assert ids == ["c-sop", "c-faq"]
+    assert "exit" not in _request_facts(GateIn(track="EPFO", summary=summary, doe_present=True))

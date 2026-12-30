@@ -94,7 +94,7 @@ const GATE_TIMEOUT_MS = 150_000;
 const DRAFT_TIMEOUT_MS = 300_000;
 const GATE_TIMEOUT_MESSAGE = "This is taking longer than usual. Please try again in a minute.";
 const DRAFT_TIMEOUT_MESSAGE =
-  "This is taking longer than usual. Your draft may still be completed, so please wait a minute before trying again.";
+  "This is taking longer than usual. Please wait a minute, then check your remaining packs before trying again.";
 
 async function req<T>(
   path: string,
