@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import WakeBanner from "../components/WakeBanner";
 import {
   type CreditsOut,
@@ -22,11 +22,14 @@ export default function Home() {
   const [summary, setSummary] = useState("");
   const [credits, setCredits] = useState<CreditsOut | null>(null);
   const [busy, setBusy] = useState<"gate" | "draft" | "follow" | null>(null);
+  // Synchronous re-entry guard: state updates are async, so a fast double click could start two requests.
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [gate, setGate] = useState<GateOut | null>(null);
   const [pack, setPack] = useState<DraftOut | null>(null);
   const [followup, setFollowup] = useState("");
   const [followupNotice, setFollowupNotice] = useState<string | null>(null);
+  const [followupUsed, setFollowupUsed] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
 
   const [claimType, setClaimType] = useState("form19");
@@ -89,6 +92,8 @@ export default function Home() {
   ]);
 
   async function runGate() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     trackEvent("gate_started", { track, action: "gate" });
     setError(null);
     setBusy("gate");
@@ -97,13 +102,16 @@ export default function Home() {
       setGate(out);
       setPack(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gate check failed");
+      setError(err instanceof Error ? err.message : "Eligibility check failed");
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   }
 
   async function runDraft() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     trackEvent("gate_started", { track, action: "draft" });
     setError(null);
     setFollowupNotice(null);
@@ -111,33 +119,38 @@ export default function Home() {
     try {
       const out = await postDraft(payload);
       setPack(out);
-      setGate(out.gate);
-      setCredits(out.credits);
+      setFollowupUsed(false);
+      if (out.gate) setGate(out.gate);
+      if (out.credits) setCredits(out.credits);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Draft failed");
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   }
 
   async function runFollowup() {
-    if (!pack) return;
+    if (!pack || busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setFollowupNotice(null);
     setBusy("follow");
     try {
       const out = await postFollowup(pack.pack_id, followup);
-      if (out.gate.reason_code.startsWith("INPUT_")) {
+      if (out.gate?.reason_code?.startsWith("INPUT_")) {
         // Screened question: keep the draft on screen and the text in the box for editing.
         setFollowupNotice(out.diagnosis);
         return;
       }
       setPack(out);
-      setGate(out.gate);
+      if (out.gate) setGate(out.gate);
       setFollowup("");
+      setFollowupUsed(true);
     } catch (err) {
       setFollowupNotice(err instanceof Error ? err.message : "Follow-up failed");
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   }
@@ -157,7 +170,7 @@ export default function Home() {
     if (!pack) return;
     const blob = new Blob(
       [
-        `${pack.diagnosis}\n\n${pack.draft_body}\n\nCHECKLIST\n- ${pack.evidence_checklist.join("\n- ")}\n\nLADDER\n- ${pack.escalation_ladder.join("\n- ")}\n\n${pack.rti_draft ?? ""}\n\n${pack.disclaimer}\n`,
+        `${pack.diagnosis}\n\n${pack.draft_body}\n\nCHECKLIST\n- ${(pack.evidence_checklist ?? []).join("\n- ")}\n\nLADDER\n- ${(pack.escalation_ladder ?? []).join("\n- ")}\n\n${pack.rti_draft ?? ""}\n\n${pack.disclaimer}\n`,
       ],
       { type: "text/plain" },
     );
@@ -209,7 +222,7 @@ export default function Home() {
             <div className="mt-1 text-sm opacity-80">
               {t === "EPFO"
                 ? "Form 19, 10C, 31, transfer, KYC, Joint Declaration"
-                : "RB-IOS 2026 Ombudsman — 30-day RE rule"}
+                : "Complaints about banks, UPI, cards and NBFCs"}
             </div>
           </button>
         ))}
@@ -362,7 +375,11 @@ export default function Home() {
               setSummary(e.target.value);
               void pingHealth();
             }}
-            placeholder="Short facts only. Example: Form 19 pending 28 days after resignation; employer KYC approved."
+            placeholder={
+              track === "EPFO"
+                ? "Short facts only. Example: Form 19 pending 28 days after resignation; employer KYC approved."
+                : "Short facts only. Example: ATM did not dispense Rs 5,000 but my account was debited; complained to the bank 35 days ago, no reply."
+            }
           />
           <div className="mt-1 text-right text-xs text-ink/50">{summary.length}/2000</div>
         </Field>
@@ -391,7 +408,7 @@ export default function Home() {
           </button>
         </div>
         <p className="text-xs text-ink/60">
-          Packs remaining this month: {credits?.packs_remaining ?? "—"}. Gate checks stay free even
+          Packs remaining this month: {credits?.packs_remaining ?? "—"}. Eligibility checks stay free even
           when packs or the monthly LLM budget are exhausted.
         </p>
       </form>
@@ -401,9 +418,9 @@ export default function Home() {
           <div
             className={`inline-block rounded-full border px-3 py-1 text-sm font-medium ${statusColor[gate.status] ?? "bg-slate-100"}`}
           >
-            {gate.status.replace("_", " ")} · {gate.applicable_scheme}
+            {(gate.status ?? "").replace("_", " ")} · {gate.applicable_scheme}
           </div>
-          <h2 className="mt-3 font-serif text-2xl">Procedural gate</h2>
+          <h2 className="mt-3 font-serif text-2xl">Eligibility check</h2>
           <p className="mt-2">{gate.reason}</p>
           <p className="mt-2 text-sm text-ink/70">
             {gate.rule_ref}
@@ -420,7 +437,7 @@ export default function Home() {
               gate.portal_name
             )}
           </p>
-          {gate.warnings.map((w) => (
+          {(gate.warnings ?? []).map((w) => (
             <p key={w} className="mt-2 text-sm text-amber-800">
               {w}
             </p>
@@ -460,13 +477,13 @@ export default function Home() {
           </div>
           <h3 className="font-medium">Evidence checklist</h3>
           <ul className="list-disc pl-5 text-sm">
-            {pack.evidence_checklist.map((item) => (
+            {(pack.evidence_checklist ?? []).map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
           <h3 className="font-medium">Escalation ladder</h3>
           <ol className="list-decimal pl-5 text-sm">
-            {pack.escalation_ladder.map((item) => (
+            {(pack.escalation_ladder ?? []).map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ol>
@@ -480,21 +497,29 @@ export default function Home() {
 
           <div className="border-t border-ink/10 pt-4">
             <h3 className="font-medium">One free follow-up</h3>
-            <textarea
-              className="input mt-2 min-h-20"
-              maxLength={800}
-              value={followup}
-              onChange={(e) => setFollowup(e.target.value)}
-              placeholder="Ask to shorten the draft, add the 12% interest prayer, etc."
-            />
-            <button
-              type="button"
-              disabled={busy !== null || !followup.trim()}
-              onClick={() => void runFollowup()}
-              className="mt-2 rounded-full bg-teal px-4 py-2 text-sm text-white disabled:opacity-50"
-            >
-              {busy === "follow" ? "Refining…" : "Refine once"}
-            </button>
+            {followupUsed ? (
+              <p className="mt-2 text-sm text-ink/70">
+                Follow-up used: the draft above has been updated. Generate a new pack to start again.
+              </p>
+            ) : (
+              <>
+                <textarea
+                  className="input mt-2 min-h-20"
+                  maxLength={800}
+                  value={followup}
+                  onChange={(e) => setFollowup(e.target.value)}
+                  placeholder={`Paste the reply you received from ${track === "EPFO" ? "EPFO" : "the bank"}, or ask for an edit (for example, make the letter shorter).`}
+                />
+                <button
+                  type="button"
+                  disabled={busy !== null || followup.trim().length < 4}
+                  onClick={() => void runFollowup()}
+                  className="mt-2 rounded-full bg-teal px-4 py-2 text-sm text-white disabled:opacity-50"
+                >
+                  {busy === "follow" ? "Refining…" : "Refine once"}
+                </button>
+              </>
+            )}
             {followupNotice && (
               <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm" role="alert">
                 {followupNotice}
@@ -571,9 +596,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function CitationList({
   citations,
 }: {
-  citations: { circular_no: string; clause_ref: string; quote: string; source_url: string; effective_from: string; title: string }[];
+  citations?: { circular_no: string; clause_ref: string; quote: string; source_url: string; effective_from: string; title: string }[];
 }) {
-  if (!citations.length) return null;
+  if (!citations?.length) return null;
   return (
     <div className="mt-4">
       <h3 className="font-medium">Verified official citations</h3>

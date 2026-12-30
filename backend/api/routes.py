@@ -33,6 +33,7 @@ from backend.credits.cache import cache_key
 from backend.credits.meter import hash_subject
 from backend.credits.rate_limit import RateLimitExceeded
 from backend.db import rss_mb
+from backend.drafting.grounding import off_topic_source
 from backend.drafting.pack import (
     PackResult,
     build_deterministic_pack,
@@ -49,7 +50,7 @@ from backend.rag.assemble import assemble_parent_context
 from backend.rag.query import query_from_gate, sanitize_retrieval_text
 from backend.rag.rerank import fallback_rerank, listwise_rerank
 from backend.rag.retrieve import RetrievedChunk
-from backend.verify.citations import Citation
+from backend.verify.citations import Citation, citation_excerpt
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,7 @@ async def gate_endpoint(
     result = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     summary = redacted_summary(payload.summary)
     chunks = [] if screen else await _retrieve(request, payload.track, summary, result, payload)
-    citations = [_cite(c) for c in chunks[:5]]
+    citations = _gate_citations(chunks, summary)
     await increment_event(request.app.state.pool, "gate_check")
     await track(request, "gate_completed", {**_gate_props(result), "source": "gate"})
     out = GateOut(
@@ -385,7 +386,7 @@ async def draft_endpoint(
     )
     return DraftOut(
         pack_id=pack_id,
-        gate=GateOut(**gate.model_dump(), citations=[_cite(c) for c in chunks[:5]]),
+        gate=GateOut(**gate.model_dump(), citations=_gate_citations(chunks, summary)),
         diagnosis=pack.diagnosis,
         draft_body=pack.draft_body,
         evidence_checklist=pack.evidence_checklist,
@@ -536,7 +537,10 @@ async def followup_endpoint(
     )
     return DraftOut(
         pack_id=payload.pack_id,
-        gate=GateOut(**response_gate.model_dump(), citations=[_cite(c) for c in chunks[:5]]),
+        gate=GateOut(
+            **response_gate.model_dump(),
+            citations=_gate_citations(chunks, cached.get("summary") or ""),
+        ),
         diagnosis=pack.diagnosis,
         draft_body=pack.draft_body,
         evidence_checklist=pack.evidence_checklist,
@@ -731,12 +735,18 @@ def _chunk_from_dict(d: dict) -> RetrievedChunk:
     )
 
 
+def _gate_citations(chunks: list[RetrievedChunk], user_text: str) -> list[dict]:
+    """Up to five gate sources, skipping circulars whose subject the user never raised."""
+    on_topic = [c for c in chunks if not off_topic_source(c.circular_no, user_text)]
+    return [_cite(c) for c in on_topic[:5]]
+
+
 def _cite(c: RetrievedChunk) -> dict:
     return {
         "chunk_id": c.id,
         "circular_no": c.circular_no,
         "clause_ref": c.section_ref or "",
-        "quote": c.content[:280],
+        "quote": citation_excerpt(c.content),
         "source_url": c.source_url,
         "effective_from": c.effective_from.isoformat(),
         "title": c.title,
@@ -749,7 +759,7 @@ def _cite_model(c: Citation) -> dict:
         "chunk_id": c.chunk_id,
         "circular_no": c.circular_no,
         "clause_ref": c.clause_ref,
-        "quote": c.quote,
+        "quote": citation_excerpt(c.quote, 400),
         "source_url": c.source_url,
         "effective_from": c.effective_from,
         "title": c.title,

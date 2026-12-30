@@ -24,10 +24,10 @@ export default function RbiGuide() {
           <a className="underline" href="https://cms.rbi.org.in">
             cms.rbi.org.in
           </a>{" "}
-          within 90 days of that timeline or the last RE communication (Clause 10(1)(g)).
+          within 90 days of that timeline or the last communication from the bank / NBFC (Clause 10(1)(g)).
         </li>
         <li>
-          The RE complaint itself must be within the Limitation Act, 1963 (Clause 10(1)(l)).
+          Your complaint to the bank / NBFC itself must be within the Limitation Act, 1963 (Clause 10(1)(l)).
         </li>
       </ol>
       <p>
