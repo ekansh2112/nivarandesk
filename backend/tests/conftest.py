@@ -14,6 +14,8 @@ os.environ["NIVARANDESK_GEMINI_KEY_SUPPLIED"] = "1" if os.environ.get("GEMINI_AP
 os.environ.pop("GEMINI_API_KEY", None)
 for _k in ("GEMINI_DRAFT_KEY_1", "GEMINI_DRAFT_KEY_2", "TRISTACK_API_KEY", "GEMINI_API_KEYS", "GEMINI_EMBEDDING_FALLBACK_KEY"):
     os.environ.pop(_k, None)
+for _k in [k for k in os.environ if k.upper().startswith("GEMINI_DRAFT_KEY_")]:
+    os.environ.pop(_k)
 
 
 @pytest.fixture(scope="session")

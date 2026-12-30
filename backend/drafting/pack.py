@@ -402,7 +402,7 @@ async def generate_pack(
         logger.warning(
             "Gemini call failed: %s: %s (stage=%s)",
             type(exc).__name__,
-            safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_api_key", None)),
+            safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_key_pool", None)),
             stage,
         )
         base.warning = (
@@ -462,7 +462,7 @@ async def generate_pack(
             logger.warning(
                 "Gemini call failed: %s: %s (stage=%s_retry)",
                 type(exc).__name__,
-                safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_api_key", None)),
+                safe_error_detail(exc, getattr(getattr(gemini, "settings", None), "gemini_key_pool", None)),
                 stage,
             )
 

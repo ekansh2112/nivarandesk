@@ -387,7 +387,7 @@ export default function Admin() {
             <Card label="Drafts succeeded" value={fmt(data.drafts.succeeded)} hint={`${fmt(data.drafts.success_rate_pct, "%")} success · ${fmt(data.drafts.failed)} failed`} />
             <Card label="Useful 👍 rate" value={fmt(data.feedback.up_rate_pct, "%")} hint={`${data.feedback.up} 👍 · ${data.feedback.down} 👎`} />
             <Card label="Draft latency p50 / p95" value={`${fmt(data.drafts.latency_p50_ms)} / ${fmt(data.drafts.latency_p95_ms)} ms`} />
-            <Card label="Fallback-served drafts" value={fmt(data.drafts.fallback_share_pct, "%")} hint="LLM drafts not served by draft key 1" />
+            <Card label="Fallback-served drafts" value={fmt(data.drafts.fallback_share_pct, "%")} hint="LLM drafts not served by any Gemini key" />
             <Card label="Validator retry rate" value={fmt(data.drafts.validator_retry_rate_pct, "%")} hint={`avg ${fmt(data.drafts.avg_citations)} citations`} />
             <Card label="Follow-up usage" value={fmt(data.followups.usage_rate_pct, "%")} hint={`${data.followups.requested} follow-ups requested`} />
           </div>

@@ -1,12 +1,14 @@
-"""Gemini embeddings over httpx. 768-d Matryoshka with multi-key 429/503 failover."""
+"""Gemini embeddings over httpx. 768-d Matryoshka with failover across the key pool."""
 
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import httpx
 
+from backend.budget.gemini import key_rejected
 from backend.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -15,7 +17,8 @@ EMBED_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:emb
 BATCH_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
 )
-_FAILOVER_STATUSES = frozenset({429, 503})
+# No further key is tried for a batch once this much time has passed.
+_TIME_BUDGET_SECONDS = 60.0
 
 
 class EmbeddingError(RuntimeError):
@@ -23,7 +26,9 @@ class EmbeddingError(RuntimeError):
 
 
 def _is_failover_response(resp: httpx.Response) -> bool:
-    if resp.status_code in _FAILOVER_STATUSES:
+    if resp.status_code == 429 or resp.status_code >= 500:
+        return True
+    if key_rejected(resp.status_code, resp.text):
         return True
     if resp.status_code >= 400:
         body = (resp.text or "").lower()
@@ -57,7 +62,7 @@ async def _embed_batch_with_key(
     if _is_failover_response(resp):
         return None, True, resp.status_code
     if resp.status_code >= 400:
-        # Fall back to single embedContent with the same key (detecting 429/503 too).
+        # Fall back to single embedContent with the same key (detecting failover errors too).
         single_vecs: list[list[float]] = []
         for t in batch:
             vec, failover, status = await _embed_one(
@@ -94,7 +99,8 @@ async def embed_texts(
             batch_vecs: list[list[float]] | None = None
             last_status = 0
             tried = 0
-            while tried < len(keys):
+            deadline = time.monotonic() + _TIME_BUDGET_SECONDS
+            while tried < len(keys) and (not tried or time.monotonic() < deadline):
                 idx = (active_key_idx + tried) % len(keys)
                 api_key = keys[idx]
                 try:

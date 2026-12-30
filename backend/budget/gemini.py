@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,30 +25,50 @@ RETRY_BACKOFF_SECONDS = (1.0, 2.5)
 _KEY_QS = re.compile(r"([?&](?:key|api_key|access_token)=)[^&\s'\"\]]+", re.I)
 
 
-def safe_error_detail(exc: BaseException, secret: str | None = None) -> str:
+_KEY_REJECTED_MARKERS = (
+    "api key not valid",
+    "api_key_invalid",
+    "api key expired",
+    "api_key_expired",
+    "api_key_service_blocked",
+    "permission_denied",
+)
+
+
+def key_rejected(status: int, text: str) -> bool:
+    """True when the upstream refused the API key itself, not the request."""
+    if status in (401, 403):
+        return True
+    low = (text or "").lower()
+    return status == 400 and any(m in low for m in _KEY_REJECTED_MARKERS)
+
+
+def safe_error_detail(exc: BaseException, secret: str | Sequence[str] | None = None) -> str:
     """Exception text safe for logs: strips request URLs (which may carry ?key=) and any API key."""
+    secrets = [secret] if isinstance(secret, str) else list(secret or [])
+
+    def scrub(text: str) -> str:
+        text = re.sub(r"for url '[^']*'", "for url '[omitted]'", text)
+        text = _KEY_QS.sub(r"\1[redacted]", text)
+        # Longest first, so a key that prefixes another cannot leave a suffix behind.
+        for value in sorted(secrets, key=len, reverse=True):
+            if value:
+                text = text.replace(value, "[redacted]")
+        return text
+
     parts: list[str] = []
     resp = getattr(exc, "response", None)
     if resp is not None:
         try:
             parts.append(f"http_status={resp.status_code}")
-            parts.append("body=" + (resp.text or "")[:600].replace("\n", " "))
+            # Scrub before truncating, so a key cut at the limit cannot leak.
+            parts.append("body=" + scrub(resp.text or "")[:600].replace("\n", " "))
         except Exception:
             pass
-    msg = str(exc)
-    msg = re.sub(r"for url '[^']*'", "for url '[omitted]'", msg)
-    msg = _KEY_QS.sub(r"\1[redacted]", msg)
-    if secret:
-        msg = msg.replace(secret, "[redacted]")
-        parts = [x.replace(secret, "[redacted]") for x in parts]
-    parts.append(msg[:600])
+    parts.append(scrub(str(exc))[:600])
     cause = exc.__cause__ or exc.__context__
     if cause is not None and cause is not exc:
-        cmsg = re.sub(r"for url '[^']*'", "for url '[omitted]'", str(cause))
-        cmsg = _KEY_QS.sub(r"\1[redacted]", cmsg)
-        if secret:
-            cmsg = cmsg.replace(secret, "[redacted]")
-        parts.append(f"cause={type(cause).__name__}: {cmsg[:300]}")
+        parts.append(f"cause={type(cause).__name__}: {scrub(str(cause))[:300]}")
     return " | ".join(parts)
 
 

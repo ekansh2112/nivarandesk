@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import date
 
 import httpx
 import pytest
+from backend.budget.gemini import safe_error_detail
 from backend.budget.ledger import InMemoryBudgetStore
 from backend.budget.providers import (
     JSON_OUTPUT_INSTRUCTION,
@@ -18,6 +20,9 @@ from backend.budget.providers import (
 )
 from backend.config import Settings
 from backend.credits.rate_limit import InMemoryRateLimiter
+from backend.rag.embed import embed_query
+from backend.rag.rerank import listwise_rerank
+from backend.rag.retrieve import RetrievedChunk
 from fastapi.testclient import TestClient
 
 GEMINI_HOST = "generativelanguage.googleapis.com"
@@ -74,6 +79,8 @@ class Recorder:
                 out.append("gemini_draft_1")
             elif headers.get("x-goog-api-key") == "draft-key-2":
                 out.append("gemini_draft_2")
+            elif headers.get("x-goog-api-key") == "embed-key":
+                out.append("gemini_key_3")
             else:
                 out.append("other:" + str(headers.get("x-goog-api-key")))
         return out
@@ -104,11 +111,11 @@ def _chain(settings: Settings, clock=None) -> DraftingChain:
 # --- configuration / order -------------------------------------------------
 
 
-def test_provider_order_and_embedding_key_not_used_for_drafting() -> None:
+def test_provider_order_puts_draft_keys_before_general_key() -> None:
     labels = [p.label for p in build_providers(_settings())]
-    assert labels == ["gemini_draft_1", "gemini_draft_2", "tristack_nova_lite"]
+    assert labels == ["gemini_draft_1", "gemini_draft_2", "gemini_key_3", "tristack_nova_lite"]
     keys = [p.key for p in build_providers(_settings())]
-    assert "embed-key" not in keys
+    assert keys == ["draft-key-1", "draft-key-2", "embed-key", "ts-key"]
 
 
 def test_backwards_compatible_fallback_to_gemini_api_key() -> None:
@@ -139,7 +146,8 @@ class Clock:
 
 def test_429_on_key1_moves_to_key2_and_cools_down_key1() -> None:
     clock = Clock()
-    chain = _chain(_settings(), clock)
+    # Two-key pool, so rotation brings the third request back to key 1.
+    chain = _chain(_settings(gemini_api_key=None), clock)
 
     def responder(req, n):
         if req.headers.get("x-goog-api-key") == "draft-key-1":
@@ -152,13 +160,13 @@ def test_429_on_key1_moves_to_key2_and_cools_down_key1() -> None:
     assert rec.labels() == ["gemini_draft_1", "gemini_draft_2"]
     assert chain.cooling_down("gemini_draft_1")
 
-    # Next draft within the cooldown skips key 1 entirely.
+    # Next draft within the cooldown starts on key 2 and leaves key 1 alone.
     rec2 = Recorder(responder)
     res2 = _generate(chain, rec2)
     assert res2.provider == "gemini_draft_2"
     assert rec2.labels() == ["gemini_draft_2"]
 
-    # After the cooldown, key 1 is tried again first.
+    # After the cooldown, key 1 (next in rotation) is tried again.
     clock.t += 61
     rec3 = Recorder(lambda req, n: _gemini_ok())
     res3 = _generate(chain, rec3)
@@ -182,7 +190,7 @@ def test_503_and_network_failure_fail_over_without_cooldown(monkeypatch) -> None
     from backend.budget import providers
 
     monkeypatch.setattr(providers, "TRANSIENT_RETRY_DELAY_SECONDS", 0.0)
-    chain = _chain(_settings())
+    chain = _chain(_settings(gemini_api_key=None))
 
     def responder(req, n):
         key = req.headers.get("x-goog-api-key")
@@ -228,7 +236,183 @@ def test_all_providers_exhausted_raises() -> None:
     rec = Recorder(lambda req, n: httpx.Response(429, text="quota"))
     with pytest.raises(ProvidersExhausted):
         _generate(_chain(_settings()), rec)
-    assert rec.labels() == ["gemini_draft_1", "gemini_draft_2", "tristack"]
+    assert rec.labels() == ["gemini_draft_1", "gemini_draft_2", "gemini_key_3", "tristack"]
+
+
+# --- key pool, rotation, key-level failures ----------------------------------
+
+
+def _pool(n: int, **kw) -> Settings:
+    return Settings(gemini_api_keys=",".join(f"pool-key-{i}" for i in range(n)), _env_file=None, **kw)
+
+
+def _used(rec: Recorder) -> list[str]:
+    return [headers.get("x-goog-api-key") for _, headers, _ in rec.calls]
+
+
+def test_pool_is_deduplicated_ordered_and_any_length(monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_DRAFT_KEY_10", "k-ten")
+    monkeypatch.setenv("GEMINI_DRAFT_KEY_3", "k-three")
+    monkeypatch.setenv("GEMINI_DRAFT_KEY_4", "  ")
+    monkeypatch.setenv("GEMINI_DRAFT_KEY_5", "k-one")
+    s = Settings(
+        gemini_draft_key_1="k-one",
+        gemini_draft_key_2="k-two",
+        gemini_api_key="k-general",
+        gemini_api_keys="k-two, k-list ,,",
+        gemini_embedding_fallback_key="k-general",
+        _env_file=None,
+    )
+    assert s.gemini_key_pool == ["k-one", "k-two", "k-three", "k-ten", "k-general", "k-list"]
+    assert s.embedding_api_keys == ["k-general", "k-two", "k-list", "k-one", "k-three", "k-ten"]
+    labels = [p.label for p in build_providers(s)]
+    assert labels ==["gemini_draft_1", "gemini_draft_2"] + [f"gemini_key_{n}" for n in range(3, 7)]
+
+
+def test_numbered_key_alone_enables_drafting(monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_DRAFT_KEY_7", "k-seven")
+    s = Settings(_env_file=None)
+    assert s.has_llm
+    assert s.gemini_key_pool == ["k-seven"]
+
+
+@pytest.mark.parametrize("size", [1, 3, 7])
+def test_round_robin_across_requests(size: int) -> None:
+    chain = _chain(_pool(size))
+    rec = Recorder(lambda req, n: _gemini_ok())
+    for _ in range(size + 1):
+        _generate(chain, rec)
+    assert _used(rec) == [f"pool-key-{i % size}" for i in range(size + 1)]
+
+
+def test_failover_continues_from_rotation_point_and_wraps() -> None:
+    chain = _chain(_pool(3))
+    _generate(chain, Recorder(lambda req, n: _gemini_ok()))
+    rec = Recorder(
+        lambda req, n: _gemini_ok()
+        if req.headers["x-goog-api-key"] == "pool-key-0"
+        else httpx.Response(500)
+    )
+    _generate(chain, rec)
+    assert _used(rec) == ["pool-key-1", "pool-key-2", "pool-key-0"]
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (401, ""),
+        (403, "PERMISSION_DENIED"),
+        (400, "API key not valid. Please pass a valid API key."),
+        (429, "quotaId: GenerateRequestsPerDayPerProjectPerModel"),
+        (429, "Quota exceeded for requests per day"),
+    ],
+)
+def test_rejected_key_or_daily_quota_gets_long_cooldown(status: int, body: str) -> None:
+    clock = Clock()
+    chain = _chain(_pool(2), clock)
+    rec = Recorder(lambda req, n: httpx.Response(status, text=body) if n == 1 else _gemini_ok())
+    assert _generate(chain, rec).provider == "gemini_draft_2"
+    clock.t += 1799
+    assert chain.cooling_down("gemini_draft_1")
+    clock.t += 2
+    assert not chain.cooling_down("gemini_draft_1")
+
+
+def test_per_minute_quota_gets_short_cooldown() -> None:
+    clock = Clock()
+    chain = _chain(_pool(2), clock)
+    body = "quotaId: GenerateRequestsPerMinutePerProjectPerModel"
+    _generate(chain, Recorder(lambda req, n: httpx.Response(429, text=body) if n == 1 else _gemini_ok()))
+    assert chain.cooling_down("gemini_draft_1")
+    clock.t += 61
+    assert not chain.cooling_down("gemini_draft_1")
+
+
+def test_timeout_fails_over_without_cooldown() -> None:
+    chain = _chain(_pool(2))
+
+    def responder(req, n):
+        if n == 1:
+            raise httpx.ReadTimeout("slow", request=req)
+        return _gemini_ok()
+
+    assert _generate(chain, Recorder(responder)).provider == "gemini_draft_2"
+    assert not chain.cooling_down("gemini_draft_1")
+
+
+def test_only_one_503_retry_per_request(monkeypatch) -> None:
+    from backend.budget import providers
+
+    monkeypatch.setattr(providers, "TRANSIENT_RETRY_DELAY_SECONDS", 0.0)
+    rec = Recorder(lambda req, n: httpx.Response(503))
+    with pytest.raises(ProvidersExhausted):
+        _generate(_chain(_pool(3)), rec)
+    assert _used(rec) == ["pool-key-0", "pool-key-0", "pool-key-1", "pool-key-2"]
+
+
+def test_slow_keys_stop_at_time_budget_and_still_reach_tristack() -> None:
+    clock = Clock()
+
+    def responder(req, n):
+        if req.url.host != GEMINI_HOST:
+            return _tristack_ok()
+        clock.t += 40
+        raise httpx.ReadTimeout("slow", request=req)
+
+    rec = Recorder(responder)
+    res = _generate(_chain(_pool(10, tristack_api_key="ts-key"), clock), rec)
+    assert res.provider == "tristack_nova_lite"
+    assert len(rec.calls) == 3  # two Gemini keys used up the budget, then TriStack
+
+
+def test_safe_error_detail_redacts_every_pooled_key() -> None:
+    keys = ["pool-key-1", "pool-key-10", "other-secret"]
+    detail = safe_error_detail(RuntimeError("pool-key-10 pool-key-1 other-secret"), keys)
+    assert detail == "[redacted] [redacted] [redacted]"
+
+
+@pytest.mark.parametrize("status", [401, 403, 500])
+def test_embed_and_rerank_fail_over_past_a_bad_key(status: int) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        key = request.url.params["key"]
+        seen.append(key)
+        if key == "pool-key-0":
+            return httpx.Response(status)
+        if "batchEmbedContents" in request.url.path:
+            return httpx.Response(200, json={"embeddings": [{"values": [0.5]}]})
+        return _gemini_ok('{"order": [2, 1]}')
+
+    chunks = [
+        RetrievedChunk(
+            id=str(i),
+            document_id=str(i),
+            parent_chunk_id=None,
+            section_ref=None,
+            page_no=None,
+            content="text",
+            circular_no=f"C{i}",
+            title="t",
+            source_url="u",
+            effective_from=date(2026, 1, 1),
+            effective_to=None,
+            status="active",
+            regulator="RBI",
+        )
+        for i in (1, 2)
+    ]
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            vec = await embed_query("q", _pool(2), client=http)
+            top = await listwise_rerank("q", chunks, _pool(2), top_n=1, client=http)
+            return vec, top
+
+    vec, top = asyncio.run(run())
+    assert vec == [0.5]
+    assert [c.id for c in top] == ["2"]
+    assert seen == ["pool-key-0", "pool-key-1"] * 2
 
 
 # --- TriStack adapter --------------------------------------------------------

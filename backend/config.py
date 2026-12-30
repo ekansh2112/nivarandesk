@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import os
+import re
 from functools import lru_cache
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_NUMBERED_DRAFT_KEY = re.compile(r"GEMINI_DRAFT_KEY_(\d+)", re.I)
+
+
+def _unique_keys(*values: str | None) -> list[str]:
+    """Strip, drop blanks and deduplicate, keeping first-seen order."""
+    return list(dict.fromkeys(k.strip() for k in values if k and k.strip()))
 
 
 class Settings(BaseSettings):
@@ -37,7 +46,8 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = 768
 
-    # Drafting provider chain: draft key 1 -> draft key 2 -> TriStack (last resort).
+    # Drafting provider chain: pooled Gemini keys (round-robin) -> TriStack (last resort).
+    # GEMINI_DRAFT_KEY_3 and higher are read straight from the process environment.
     gemini_draft_key_1: str | None = None
     gemini_draft_key_2: str | None = None
     tristack_api_key: str | None = None
@@ -91,31 +101,35 @@ class Settings(BaseSettings):
         return float(self.monthly_budget_inr)
 
     @property
+    def _draft_keys(self) -> list[str | None]:
+        numbered = sorted(
+            (int(m.group(1)), value)
+            for name, value in os.environ.items()
+            if (m := _NUMBERED_DRAFT_KEY.fullmatch(name)) and int(m.group(1)) >= 3
+        )
+        return [self.gemini_draft_key_1, self.gemini_draft_key_2, *(v for _, v in numbered)]
+
+    @property
+    def _general_keys(self) -> list[str | None]:
+        return [
+            self.gemini_api_key,
+            *(self.gemini_api_keys or "").split(","),
+            self.gemini_embedding_fallback_key,
+        ]
+
+    @property
+    def gemini_key_pool(self) -> list[str]:
+        """Every Gemini key once, draft keys first (drafting order)."""
+        return _unique_keys(*self._draft_keys, *self._general_keys)
+
+    @property
     def embedding_api_keys(self) -> list[str]:
-        """Deduplicated ordered list of Gemini keys for embedding failover."""
-        raw: list[str] = []
-        if self.gemini_api_key:
-            raw.append(self.gemini_api_key.strip())
-        if self.gemini_api_keys:
-            raw.extend(k.strip() for k in self.gemini_api_keys.split(",") if k.strip())
-        if self.gemini_embedding_fallback_key:
-            raw.append(self.gemini_embedding_fallback_key.strip())
-        seen: set[str] = set()
-        out: list[str] = []
-        for key in raw:
-            if key and key not in seen:
-                seen.add(key)
-                out.append(key)
-        return out
+        """The same pool, general keys first (embedding and rerank order)."""
+        return _unique_keys(*self._general_keys, *self._draft_keys)
 
     @property
     def has_llm(self) -> bool:
-        return bool(
-            self.gemini_draft_key_1
-            or self.gemini_draft_key_2
-            or self.tristack_api_key
-            or self.gemini_api_key
-        )
+        return bool(self.gemini_key_pool or self.tristack_api_key)
 
     @property
     def has_embeddings(self) -> bool:
