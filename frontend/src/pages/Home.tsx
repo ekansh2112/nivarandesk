@@ -210,6 +210,7 @@ export default function Home() {
             key={t}
             type="button"
             onClick={() => {
+              if (t !== track) setSummary("");
               setTrack(t);
               setGate(null);
               setPack(null);
@@ -418,7 +419,7 @@ export default function Home() {
           <div
             className={`inline-block rounded-full border px-3 py-1 text-sm font-medium ${statusColor[gate.status] ?? "bg-slate-100"}`}
           >
-            {(gate.status ?? "").replace("_", " ")} · {gate.applicable_scheme}
+            {(gate.status ?? "").replace(/_/g, " ")} · {gate.applicable_scheme}
           </div>
           <h2 className="mt-3 font-serif text-2xl">Eligibility check</h2>
           <p className="mt-2">{gate.reason}</p>

@@ -432,7 +432,9 @@ async def generate_pack(
     chunks: list[RetrievedChunk],
     redacted_summary: str,
     followup_question: str | None = None,
+    form_facts: str = "",
 ) -> PackResult:
+    """form_facts: labelled, non-identifying details the user entered in the form's fields."""
     base = build_deterministic_pack(
         gate=gate, chunks=chunks, redacted_summary=redacted_summary
     )
@@ -452,10 +454,14 @@ async def generate_pack(
             "where they differ, the reported reply is newer: address it and state the next "
             "escalation step)"
         )
+    case_input = redacted_summary[:2000]
+    if form_facts:
+        # Inside <user_case_input>, so these count as explicitly stated by the user (rule 4).
+        case_input += f"\n\nDetails I entered in the form:\n{form_facts}"
     user = (
         f"{gate_label}:\n{gate.model_dump_json()}\n\n"
         f"{context}\n\n"
-        f"<user_case_input>\n{redacted_summary[:2000]}\n</user_case_input>\n"
+        f"<user_case_input>\n{case_input}\n</user_case_input>\n"
     )
     if followup_question:
         user += (
@@ -494,7 +500,7 @@ async def generate_pack(
     provider = result.provider
     data = parse_json_object(result.text)
     draft_body_raw = str(data.get("draft_body") or "").strip()
-    user_text = redacted_summary + ("\n" + followup_question if followup_question else "")
+    user_text = case_input + ("\n" + followup_question if followup_question else "")
     validation_issues = validate_draft_output(
         data=data, gate=gate, user_text=user_text, chunks=chunks
     )
