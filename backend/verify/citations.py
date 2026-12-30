@@ -82,10 +82,11 @@ def verify_citations(
         if cid in seen_ids:
             continue
         seen_ids.add(cid)
-        quote = (item.get("quote") or "")[:400]
+        # Kept whole (it must be a substring of the chunk); display excerpts it at a word boundary.
+        quote = item.get("quote") or ""
         # Quote must be a substring of retrieved content (loose whitespace).
         if quote and _normalise(quote) not in _normalise(chunk.content):
-            quote = chunk.content[:240]
+            quote = citation_excerpt(chunk.content, 240)
         citations.append(
             Citation(
                 chunk_id=chunk.id,
@@ -129,11 +130,14 @@ def verify_citations(
                     flags=re.IGNORECASE,
                 )
             else:
-                cleaned_draft = re.sub(r"(?<!\w)" + found, "", cleaned_draft)
+                cleaned_draft = re.sub(r"(?<!\w)" + found, _GAP, cleaned_draft)
+        cleaned_draft = close_list_gaps(cleaned_draft)
         stripped.extend(unverified_mentions)
 
     # Drop LLM-invented URLs; replace with verified ones if a circular is named.
     cleaned_draft = URL_RE.sub(_url_scrubber(retrieved), cleaned_draft)
+    if cleaned_draft != draft_body:
+        cleaned_draft = tidy_removed_gaps(cleaned_draft)
 
     warning = None
     valid = not stripped
@@ -152,7 +156,7 @@ def verify_citations(
                     chunk_id=chunk.id,
                     circular_no=chunk.circular_no,
                     clause_ref=chunk.section_ref or "",
-                    quote=chunk.content[:240],
+                    quote=citation_excerpt(chunk.content, 240),
                     source_url=chunk.source_url,
                     effective_from=chunk.effective_from.isoformat(),
                     title=chunk.title,
@@ -168,6 +172,22 @@ def verify_citations(
         valid=valid or (not unverified_mentions and bool(citations)),
         warning=warning,
     )
+
+
+_CHUNK_HEADER_RE = re.compile(r"^\s*\[Regulator:[^\]\n]*\]\s*")
+
+
+def citation_excerpt(text: str, limit: int = 280) -> str:
+    """User-facing excerpt: drop the internal "[Regulator: ... | Path: ...]" chunk header and
+    cut at a word boundary with "…" when longer than ``limit`` (result is at most ``limit``)."""
+    text = _CHUNK_HEADER_RE.sub("", text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    space = cut.rfind(" ")
+    if space > limit // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:") + "…"
 
 
 def _normalise(text: str) -> str:
@@ -208,8 +228,94 @@ def _extract_mentions(draft: str) -> list[str]:
             flat.append("".join(item))
         else:
             flat.append(item)
+    flat = [_trim_mention(m) for m in flat]
     flat.extend(URL_RE.findall(draft))
-    return list(dict.fromkeys(flat))
+    return list(dict.fromkeys(m for m in flat if m))
+
+
+def _trim_mention(mention: str) -> str:
+    """Drop sentence punctuation captured by greedy patterns ("2020-21." / "2020-21,") so it
+    stays in the letter when an unverified mention is removed."""
+    while mention and mention[-1] in ".,;:)":
+        if mention[-1] == ")" and mention.count("(") >= mention.count(")"):
+            break
+        mention = mention[:-1]
+    return mention
+
+
+# Connectors left with nothing to refer to once a reference is gone:
+# "payable as per . Furthermore", "as per Furthermore, ...", "under , the bank".
+_CONNECTOR = (
+    r"(?:as\s+per|under|vide|pursuant\s+to|in\s+terms\s+of|in\s+accordance\s+with|"
+    r"according\s+to|with\s+reference\s+to)(?:\s+the)?"
+)
+_REMOVAL_CONNECTOR = rf"(?:{_CONNECTOR}|at|via)"
+_NEW_SENTENCE = (
+    r"(?=(?-i:Furthermore|Further|However|Moreover|Therefore|Hence|Accordingly|Additionally|"
+    r"Also|Thus|I)\b)"
+)
+
+
+def _connector_res(connector: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    return (
+        re.compile(rf"[ \t]+\b{connector}[ \t]+{_NEW_SENTENCE}", re.IGNORECASE),
+        re.compile(rf"[ \t]*\b{connector}[ \t]*(?=[.,;:!?)])", re.IGNORECASE),
+    )
+
+
+_DANGLING_RES = _connector_res(_CONNECTOR)
+_REMOVAL_DANGLING_RES = _connector_res(_REMOVAL_CONNECTOR)
+
+
+def repair_dangling_connectors(text: str, _res=_DANGLING_RES) -> str:
+    """Drop "as per / under / vide / pursuant to" that is directly followed by punctuation or by
+    a new sentence, so the sentence stays grammatical. Newlines are preserved."""
+    before_sentence, before_punct = _res
+    text = before_sentence.sub(". ", text or "")
+    text = before_punct.sub("", text)
+    # A sentence that now opens with a comma ("Under , the bank ...").
+    text = re.sub(
+        r"(^|[.!?][ \t]+)[,;:][ \t]*([a-z])",
+        lambda m: m.group(1) + m.group(2).upper(),
+        text,
+        flags=re.MULTILINE,
+    )
+    text = re.sub(r"(?<!\.)\.[ \t]*\.(?!\.)", ".", text)
+    return re.sub(r",[ \t]*(?=[.;:])", "", text)
+
+
+# Marks where an unverified reference was removed, so list repairs act only at that spot and
+# never on the user's own text ("terms and conditions", "(or its agent)").
+_GAP = "\x00"
+_CONJ = r"(?<!\w)(?:and|or|&)(?!\w)"
+_GAP_LAST_ITEM_RE = re.compile(
+    rf"(?:[ \t]*,)?(?:[ \t]*{_CONJ})?[ \t]*{_GAP}(?=[ \t]*(?:[).,;:!?\n]|$))", re.IGNORECASE
+)
+_GAP_FIRST_IN_BRACKET_RE = re.compile(rf"\([ \t]*{_GAP}[ \t]*(?:,|{_CONJ})[ \t]*", re.IGNORECASE)
+_GAP_AFTER_CONNECTOR_RE = re.compile(
+    rf"(\b{_REMOVAL_CONNECTOR})[ \t]*{_GAP}[ \t]*{_CONJ}[ \t]*", re.IGNORECASE
+)
+_EMPTY_BRACKETS_RE = re.compile(rf"[ \t]*\([ \t{_GAP}]*\)")
+
+
+def close_list_gaps(text: str) -> str:
+    """Repair a list a removed reference was part of, then drop the gap markers:
+    "(Form 19 and <gap>)" -> "(Form 19)", "(Form 19, <gap>)" -> "(Form 19)",
+    "(<gap>, Form 19)" -> "(Form 19)", "under <gap> and Form 19" -> "under Form 19",
+    "claims (<gap>) rejected" -> "claims rejected"."""
+    text = _GAP_FIRST_IN_BRACKET_RE.sub("(", text)
+    text = _GAP_AFTER_CONNECTOR_RE.sub(r"\1 ", text)
+    text = _GAP_LAST_ITEM_RE.sub("", text)
+    text = _EMPTY_BRACKETS_RE.sub("", text)
+    return text.replace(_GAP, "")
+
+
+def tidy_removed_gaps(text: str) -> str:
+    """Tidy the gap a removed reference or URL leaves: doubled spaces, a space before
+    punctuation, and dangling connectors."""
+    text = re.sub(r"[ \t]{2,}", " ", text or "")
+    text = re.sub(r"[ \t]+(?=[.,;:!?)])", "", text)
+    return repair_dangling_connectors(text, _REMOVAL_DANGLING_RES)
 
 
 def _url_scrubber(retrieved: list[RetrievedChunk]):

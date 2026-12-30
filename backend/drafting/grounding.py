@@ -953,6 +953,23 @@ def _off_topic_sentence(sentence: str, user_tokens: set[str], need_words: bool) 
     return None
 
 
+def topic_word_count(text: str) -> int:
+    """Distinct content words in ``text`` that the off-topic checks can judge."""
+    return len(_topic_tokens(text))
+
+
+def off_topic_source(circular_no: str, user_text: str) -> bool:
+    """A listed circular whose subject the user's own text does not support. Unknown circulars
+    and Devanagari input (support cannot be judged) are never treated as off-topic."""
+    if _DEVANAGARI_RE.search(user_text or ""):
+        return False
+    key = _ref_key(circular_no)
+    words = next((w for c, w in _CIRCULAR_SUBJECTS.items() if _ref_key(c) == key), None)
+    if not words:
+        return False
+    return not _subject_supported(frozenset(words.split()), _user_topic_tokens(user_text))
+
+
 def off_topic_citation_issues(text: str, user_text: str) -> list[str]:
     user_tokens = _user_topic_tokens(user_text)
     need_words = bool(_DEVANAGARI_RE.search(user_text or ""))
@@ -1276,3 +1293,111 @@ def repair_addressee(draft_body: str, channel: str) -> str:
         return draft_body
     start, end = span
     return "\n".join([*lines[:start], "To,", *_RBI_OMBUDSMAN_ADDRESSEE, *lines[end:]])
+
+
+# --- 17. letters returned as one flat paragraph ------------------------------------------
+# Only line breaks are inserted, at standard letter structure points; words never change.
+_LAYOUT_SECTION_RE = re.compile(
+    r"(?<=[.!?,:;)\]])\s+(?="
+    r"To(?:\s*[,:]|\s+The\b)"
+    r"|(?:Sub(?:ject)?|Ref(?:erence)?|Date)\s*:"
+    r"|(?:Respected|Dear)\s+(?:Sir|Madam|Mr|Ms|Mrs|Dr|Shri|Smt)\b"
+    r"|Yours\s+(?:faithfully|sincerely|truly)\b"
+    r"|Thanking\s+you\b"
+    r"|(?:List\s+of\s+)?(?:Enclosures?|Annexures?)\b[^.:]{0,40}:"
+    r")"
+)
+_LAYOUT_TO_RE = re.compile(r"To\s*[,:]?\s+(?=[A-Z\[])")
+_LAYOUT_SALUTATION_RE = re.compile(r"((?:Respected|Dear)\b[^,:.]{0,40}[,:])\s+")
+_LAYOUT_CLOSING_RE = re.compile(r"((?:Yours\s+\w+|Thanking\s+you\b[^,.]{0,30})[,.]?)\s+")
+_LAYOUT_ENCLOSURE_RE = re.compile(r"((?:List\s+of\s+)?(?:Enclosures?|Annexures?)\b[^.:]{0,40}:)\s+")
+_LAYOUT_ITEM_RE = re.compile(r"(?<=[.:;])\s+(?=\d{1,2}[.)]\s+\S)")
+
+
+def _layout_items(text: str) -> str:
+    """Numbered items ("1. ... 2. ...") on their own lines, only when a real list is present."""
+    if not re.search(r"(?:^|[.:;]\s+)1[.)]\s", text):
+        return text
+    if re.search(r"[.:;]\s+2[.)]\s", text):
+        text = _LAYOUT_ITEM_RE.sub("\n", text)
+    # Items without closing punctuation ("... [INSERT DATE] 2. Copy of ..."): split before
+    # the next number in sequence only (2., then 3., ...), never before an arbitrary number.
+    start = re.search(r"(?:^|[.:;]\s+)1[.)]\s", text)
+    pos, n, out = start.end(), 2, []
+    last = 0
+    while gap := re.compile(rf"\s+(?={n}[.)]\s+\S)").search(text, pos):
+        out += [text[last : gap.start()], "\n"]
+        last = pos = gap.end()
+        n += 1
+    return "".join(out) + text[last:]
+
+
+def _layout_part(part: str, is_last: bool) -> str:
+    if (m := _LAYOUT_TO_RE.match(part)) and not is_last and len(part) <= 300:
+        rest = re.sub(r",\s+(?=[A-Z(\[]|via\b)", ",\n", part[m.end():])
+        rest = re.sub(r"(?<=[\w.)])\s+(?=\[)", "\n", rest)
+        return part[: m.end()].rstrip() + "\n" + rest
+    if m := _LAYOUT_SALUTATION_RE.match(part):
+        return m.group(1) + "\n\n" + _layout_items(part[m.end():])
+    if m := _LAYOUT_CLOSING_RE.match(part):
+        return m.group(1) + "\n" + re.sub(r"\](,?)\s+(?=\[)", r"]\1\n", part[m.end():])
+    if m := _LAYOUT_ENCLOSURE_RE.match(part):
+        return m.group(1) + "\n" + _layout_items(part[m.end():])
+    return _layout_items(part)
+
+
+def restore_letter_layout(text: str) -> str:
+    """Restore line breaks to a letter that arrived as a single paragraph.
+
+    A letter that already contains any newline is returned unchanged."""
+    if not text or "\n" in text:
+        return text
+    parts = _LAYOUT_SECTION_RE.split(text.strip())
+    out = "\n\n".join(_layout_part(p, i == len(parts) - 1) for i, p in enumerate(parts))
+    return re.sub(r"(Thanking\s+you\b[^\n]{0,30})\n\n(?=Yours\b)", r"\1\n", out)
+
+
+# --- 18. amount placeholders the user already answered ---------------------------------
+_MONEY_RE = re.compile(
+    r"(?:(?<!\w)(?:Rs\.?|INR|₹)\s*(?P<a>\d[\d,]*(?:\.\d+)?)(?:\s*(?P<au>lakhs?|lacs?|crores?)\b)?"
+    r"|(?<![\w.,])(?P<b>\d[\d,]*(?:\.\d+)?)\s*(?:(?P<bu>lakhs?|lacs?|crores?)\b(?:\s+rupees\b)?"
+    r"|rupees\b|/-))",
+    re.IGNORECASE,
+)
+_MONEY_UNITS = {"lakh": 100_000, "lac": 100_000, "crore": 10_000_000}
+# Only the main grievance amount; qualified placeholders such as "[INSERT COMPENSATION AMOUNT]"
+# or "[INSERT EMI AMOUNT]" are left alone.
+_AMOUNT_PLACEHOLDER_RE = re.compile(
+    r"(?P<pre>(?<!\w)Rupees\s+)?(?:(?<!\w)(?:Rs\.?|INR|₹)\s*)?\[\s*(?:INSERT\s+)?(?:THE\s+)?"
+    r"(?:(?:DISPUTED|DEBITED|DEDUCTED|TRANSACTION|WITHDRAWAL|FAILED)\s+){0,2}AMOUNT"
+    r"(?:\s+IN\s+(?:RS\.?|INR|RUPEES))?\s*\](?P<post>\s*(?:rupees\b|/-))?",
+    re.IGNORECASE,
+)
+# An amount already written with its currency ("Rs 5,000", "5000 rupees", "5000/-").
+_AMOUNT_HAS_CURRENCY_RE = re.compile(r"^(?:Rs\.?|INR|₹)|(?:rupees|/-)$", re.IGNORECASE)
+
+
+def single_user_amount(user_text: str) -> str | None:
+    """The one monetary amount in the user's own text, as written; None if zero or several."""
+    found: dict[float, str] = {}
+    for m in _MONEY_RE.finditer(user_text or ""):
+        number = (m.group("a") or m.group("b")).replace(",", "")
+        unit = (m.group("au") or m.group("bu") or "").lower().rstrip("s")
+        try:
+            value = round(float(number) * _MONEY_UNITS.get(unit, 1), 2)
+        except ValueError:
+            continue
+        found.setdefault(value, m.group(0).strip())
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
+def fill_amount_placeholders(text: str, user_text: str) -> str:
+    amount = single_user_amount(user_text)
+    if not amount or not text:
+        return text
+    if _AMOUNT_HAS_CURRENCY_RE.search(amount):
+        # The amount carries its currency, so a surrounding "Rupees" / "rupees" / "/-" repeats it.
+        return _AMOUNT_PLACEHOLDER_RE.sub(lambda _m: amount, text)
+    return _AMOUNT_PLACEHOLDER_RE.sub(
+        lambda m: (m.group("pre") or "") + amount + (m.group("post") or ""), text
+    )

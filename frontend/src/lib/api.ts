@@ -87,14 +87,47 @@ export type GatePayload = {
   already_at_ombudsman?: boolean;
 };
 
-async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+const DEFAULT_TIMEOUT_MS = 60_000;
+const GATE_TIMEOUT_MS = 150_000;
+// Drafting can chain retrieval, rerank, the Gemini budget, a paid fallback and a corrective
+// retry, plus a free-tier cold start. Aborting early leaves the spent credit unused.
+const DRAFT_TIMEOUT_MS = 300_000;
+const GATE_TIMEOUT_MESSAGE = "This is taking longer than usual. Please try again in a minute.";
+const DRAFT_TIMEOUT_MESSAGE =
+  "This is taking longer than usual. Please wait a minute, then check your remaining packs before trying again.";
+
+async function req<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMessage = "The request took too long. Please try again.",
+): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("X-Device-Id", getDeviceId());
   for (const [k, v] of Object.entries(analyticsHeaders())) headers.set(k, v);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await send<T>(path, { ...init, headers, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error(timeoutMessage);
+    }
+    if (err instanceof TypeError) {
+      // fetch rejects with a TypeError ("Failed to fetch") when the server cannot be reached.
+      throw new Error("Could not reach the server. Check your internet connection and try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init);
   if (!res.ok) {
     if (res.status === 429) {
       let detail = "";
@@ -114,14 +147,18 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (res.status === 502 || res.status === 503 || res.status === 504) {
       throw new Error("Server is waking up on free tier — please click again in 10–15 seconds.");
     }
-    let detail = res.statusText;
+    // Only a string detail is shown; FastAPI validation errors (422) carry a list of objects.
+    let detail = "";
     try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail.trim();
     } catch {
       /* ignore */
     }
-    throw new Error(detail);
+    if (!detail && res.status === 422) {
+      detail = "Some details could not be read. Please check the form and try again.";
+    }
+    throw new Error(detail || `Something went wrong (error ${res.status}). Please try again.`);
   }
   return (await res.json()) as T;
 }
@@ -135,18 +172,30 @@ export function getCredits(): Promise<CreditsOut> {
 }
 
 export function postGate(payload: GatePayload): Promise<GateOut> {
-  return req("/api/v1/gate", { method: "POST", body: JSON.stringify(payload) });
+  return req(
+    "/api/v1/gate",
+    { method: "POST", body: JSON.stringify(payload) },
+    GATE_TIMEOUT_MS,
+    GATE_TIMEOUT_MESSAGE,
+  );
 }
 
 export function postDraft(payload: GatePayload): Promise<DraftOut> {
-  return req("/api/v1/draft", { method: "POST", body: JSON.stringify(payload) });
+  return req(
+    "/api/v1/draft",
+    { method: "POST", body: JSON.stringify(payload) },
+    DRAFT_TIMEOUT_MS,
+    DRAFT_TIMEOUT_MESSAGE,
+  );
 }
 
 export function postFollowup(packId: string, question: string): Promise<DraftOut> {
-  return req("/api/v1/followup", {
-    method: "POST",
-    body: JSON.stringify({ pack_id: packId, question }),
-  });
+  return req(
+    "/api/v1/followup",
+    { method: "POST", body: JSON.stringify({ pack_id: packId, question }) },
+    DRAFT_TIMEOUT_MS,
+    DRAFT_TIMEOUT_MESSAGE,
+  );
 }
 
 export function postFeedback(track: Track, helpful: boolean, comment?: string): Promise<void> {

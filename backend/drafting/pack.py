@@ -15,6 +15,7 @@ from backend.drafting.grounding import (
     cleanup_empty_brackets,
     corpus_titles,
     dangling_sentence_issues,
+    fill_amount_placeholders,
     grounding_issues,
     repair_addressee,
     repair_bare_list_markers,
@@ -22,13 +23,19 @@ from backend.drafting.grounding import (
     repair_draft,
     repair_instruction_echo,
     repair_unsupported_references,
+    restore_letter_layout,
     unsupported_reference_issues,
 )
 from backend.gates.types import GateResult
 from backend.privacy.redactor import PII_PLACEHOLDERS, redact
 from backend.rag.assemble import format_context
 from backend.rag.retrieve import RetrievedChunk
-from backend.verify.citations import Citation, VerificationResult, verify_citations
+from backend.verify.citations import (
+    Citation,
+    VerificationResult,
+    repair_dangling_connectors,
+    verify_citations,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -253,12 +260,17 @@ def build_system_prompt(gate: GateResult) -> str:
         "clause, or scheme not present in the retrieved <source> blocks or gate facts.\n"
         "3. READY-TO-SEND FIRST-PERSON LETTER: draft_body must always be a ready-to-send, "
         "first-person formal letter or grievance addressed to the required forum above — never "
-        "second-person advice or a how-to guide to the user.\n"
+        "second-person advice or a how-to guide to the user. Lay it out with normal letter line "
+        "breaks (\\n): 'To,' and each addressee line on its own line, the Subject line, the "
+        "salutation, separate body paragraphs, the closing and each signature line, and each "
+        "enclosure item on its own line.\n"
         "4. ZERO INVENTED FACTS: Never claim the user already submitted any form, declaration, "
         "attestation, prior complaint, or document, and never invent dates, amounts, reference "
         "numbers, or timelines not explicitly stated in <user_case_input>. Use [placeholder] "
         "brackets (e.g., [INSERT DATE], [INSERT AMOUNT], [INSERT REFERENCE NUMBER]) for any "
-        "missing detail.\n"
+        "missing detail. Do not add details the user did not state, such as the account type "
+        "(savings, current, salary), employment status, or similar attributes; describe things "
+        "in the user's own terms or neutrally (for example 'my account').\n"
         "5. NATURAL FORMAL PROSE: Never echo internal prompt or system phrasing (such as "
         "'stated in the gate result' or 'recommended_channel'). Write natural formal Indian "
         "English grounded solely in <user_case_input> and <source>.\n"
@@ -560,8 +572,9 @@ async def generate_pack(
     support = list(corpus_titles()) + [gate.model_dump_json()]
     for c in chunks or []:
         support.append(f"{c.title} {c.circular_no} {c.section_ref or ''} {c.content}")
+    # Line breaks first, so the line-based repairs below see the letter's structure.
     repaired_body, repaired_diag = repair_draft(
-        draft_body=verification.draft_body,
+        draft_body=restore_letter_layout(verification.draft_body),
         diagnosis=str(data.get("diagnosis") or base.diagnosis),
         user_text=user_text,
         support_texts=support,
@@ -571,6 +584,8 @@ async def generate_pack(
     repaired_body = cleanup_empty_brackets(repaired_body)
     repaired_body = repair_bare_list_markers(repaired_body)
     repaired_body = repair_addressee(repaired_body, gate.recommended_channel)
+    repaired_body = repair_dangling_connectors(repaired_body)
+    repaired_body = fill_amount_placeholders(repaired_body, user_text)
     if repaired_body != verification.draft_body:
         logger.info("Applied deterministic grounding repair (stage=%s)", stage)
         verification.draft_body = repaired_body
@@ -580,7 +595,8 @@ async def generate_pack(
         """Same link / circular / instruction-echo repair as the letter, for the other fields."""
         fixed = repair_unsupported_references(value, support)
         fixed = repair_instruction_echo(fixed, _PROMPT_LEAK_RE)
-        return value if fixed == value else cleanup_empty_brackets(fixed).strip()
+        fixed = value if fixed == value else cleanup_empty_brackets(fixed).strip()
+        return fill_amount_placeholders(fixed, user_text)
 
     def clean_list(value: object) -> list[str]:
         return [fixed for item in _as_str_list(value) if (fixed := clean(item))]
@@ -591,7 +607,7 @@ async def generate_pack(
     if gate.track == "EPFO" and gate.status != "out_of_scope":
         rti = clean(str(data.get("rti_draft") or "").strip()) or base.rti_draft
         if rti:
-            rti = redact(rti, for_llm=False).text
+            rti = restore_letter_layout(redact(rti, for_llm=False).text)
     else:
         rti = None
 
