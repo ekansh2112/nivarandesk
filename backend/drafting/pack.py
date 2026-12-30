@@ -115,8 +115,8 @@ _CHANNEL_ADDRESSEE: dict[str, str] = {
         "has closed."
     ),
     "NOT_RB_IOS": (
-        "Address draft_body to the Grievance Redressal Officer / statutory authority named in "
-        "gate.portal_name, noting that this entity is outside the Ombudsman scheme."
+        "Address draft_body to the Grievance Redressal Officer of the entity, noting that this "
+        "entity is outside the Ombudsman scheme."
     ),
     "EPFIGMS": (
         "Address draft_body to the Regional Provident Fund Commissioner (RPFC) via EPFiGMS "
@@ -159,8 +159,9 @@ _CHANNEL_ADDRESSEE: dict[str, str] = {
         "noting that the standard processing window has not yet elapsed."
     ),
     "PROVIDE_DATES": (
-        "Address draft_body to the forum named in gate.portal_name using clear [INSERT DATE] "
-        "placeholders wherever required dates are missing."
+        "Address draft_body to The Regional Provident Fund Commissioner (RPFC), Employees' "
+        "Provident Fund Organisation, via EPFiGMS, using clear [INSERT DATE] placeholders "
+        "wherever required dates are missing."
     ),
 }
 
@@ -368,7 +369,7 @@ def build_deterministic_pack(
     chunks: list[RetrievedChunk],
     redacted_summary: str,
 ) -> PackResult:
-    if _is_scope_rejection(gate):
+    if is_scope_rejection(gate):
         return _build_out_of_scope_pack(gate=gate, chunks=chunks, redacted_summary=redacted_summary)
     citations = [
         Citation(
@@ -407,7 +408,7 @@ def build_deterministic_pack(
     )
 
 
-def _is_scope_rejection(gate: GateResult) -> bool:
+def is_scope_rejection(gate: GateResult) -> bool:
     """Not an RBI/EPFO matter at all, as opposed to a procedural RBI/EPFO bar."""
     return gate.reason_code.startswith(("OUT_OF_SCOPE_", "INPUT_"))
 
@@ -423,7 +424,7 @@ async def generate_pack(
     base = build_deterministic_pack(
         gate=gate, chunks=chunks, redacted_summary=redacted_summary
     )
-    if gemini is None or not gemini.enabled or _is_scope_rejection(gate):
+    if gemini is None or not gemini.enabled or is_scope_rejection(gate):
         return base
 
     system_prompt = build_system_prompt(gate)
@@ -725,6 +726,13 @@ _TEMPLATE_PARTS: dict[str, tuple[str, str, str, str]] = {
         "My claim is pending and I seek its status.",
         "Please update me on the status and process the claim within the standard window.",
     ),
+    "PROVIDE_DATES": (
+        "The Regional Provident Fund Commissioner (RPFC), Employees' Provident Fund "
+        "Organisation, via EPFiGMS",
+        "Grievance regarding my Provident Fund matter",
+        "I submit this grievance about my Provident Fund matter. Relevant date: [INSERT DATE].",
+        "Please look into this matter and reply in writing.",
+    ),
 }
 _TEMPLATE_PARTS["CPGRAMS_RTI"] = _TEMPLATE_PARTS["CPGRAMS"]
 
@@ -767,7 +775,9 @@ def _template_draft(gate: GateResult, summary: str) -> str:
 def _checklist(gate: GateResult) -> list[str]:
     common = [
         "Keep only copies locally — do not paste UAN / Aadhaar / account numbers into random websites.",
-        f"Official portal: {gate.portal_name} — {gate.portal_url}",
+        f"Official portal: {gate.portal_name} — {gate.portal_url}"
+        if gate.portal_url
+        else f"Escalation contact: {gate.portal_name}",
         f"Cite: {gate.rule_ref}",
     ]
     if gate.track == "EPFO":
@@ -798,9 +808,14 @@ def _ladder(gate: GateResult) -> list[str]:
             "5. RTI to the CPIO (https://rtionline.gov.in/) seeking file notings under s.6(1).",
         ]
     if gate.recommended_channel == "NOT_RB_IOS":
+        regulator = (
+            " or the relevant sector regulator"
+            if gate.portal_url == "https://consumerhelpline.gov.in/"
+            else ""
+        )
         return [
             "1. Written grievance to the entity's Grievance Redressal Officer; keep acknowledgement.",
-            f"2. Escalate to {gate.portal_name} ({gate.portal_url}).",
+            f"2. Escalate to {gate.portal_name} ({gate.portal_url}){regulator}.",
             "3. RB-IOS does not cover this entity, so do not file it with the RBI Ombudsman.",
         ]
     if gate.recommended_channel in ("WINDOW_CLOSED", "LIMITATION_RISK"):

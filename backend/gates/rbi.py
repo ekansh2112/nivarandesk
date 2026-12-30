@@ -80,7 +80,7 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
             portal_name=(
                 "NHB Grievance Portal (GRIDS)"
                 if req.entity_type == "hfc"
-                else "The entity's Grievance Officer / supervising regulator"
+                else "National Consumer Helpline (NCH)"
             ),
             portal_url=NHB_URL if req.entity_type == "hfc" else CONSUMER_HELPLINE_URL,
             next_action=(
@@ -219,6 +219,7 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
                     ),
                     recommended_channel="LIMITATION_RISK",
                     portal_name=RE_NODAL_PORTAL,
+                    portal_url="",
                     days_elapsed=days,
                     next_action=(
                         "Take legal advice. The Ombudsman is likely to reject on limitation; a "
@@ -276,6 +277,7 @@ def evaluate_rbi(req: GateRequest, today: date) -> GateResult:
             ),
             recommended_channel="WINDOW_CLOSED",
             portal_name=RE_NODAL_PORTAL,
+            portal_url="",
             days_elapsed=days,
             days_remaining=0,
             next_action=(

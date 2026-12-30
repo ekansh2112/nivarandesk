@@ -23,6 +23,7 @@ from backend.drafting.grounding import (
 )
 from backend.drafting.pack import (
     build_deterministic_pack,
+    channel_addressee_instruction,
     gate_after_followup,
     generate_pack,
     reports_institution_reply,
@@ -39,8 +40,9 @@ from starlette.requests import Request
 TODAY = date(2026, 12, 1)
 
 
-def _request(*forwarded: str) -> Request:
+def _request(*forwarded: str, **named: str) -> Request:
     headers = [(b"x-forwarded-for", v.encode()) for v in forwarded]
+    headers += [(k.replace("_", "-").encode(), v.encode()) for k, v in named.items()]
     return Request({"type": "http", "headers": headers, "client": ("10.0.0.1", 1)})
 
 
@@ -49,6 +51,21 @@ def test_client_ip_takes_the_rightmost_hop() -> None:
     assert client_ip(_request("9.9.9.9", "1.2.3.4")) == "1.2.3.4"
     assert client_ip(_request("1.2.3.4")) == "1.2.3.4"
     assert client_ip(_request()) == "10.0.0.1"
+
+
+def test_client_ip_prefers_edge_headers() -> None:
+    chain = "9.9.9.9, 1.2.3.4, 172.16.0.1"
+    both = _request(chain, true_client_ip=" 5.5.5.5 ", cf_connecting_ip="6.6.6.6")
+    assert client_ip(both) == "5.5.5.5"
+    assert client_ip(_request(chain, cf_connecting_ip="6.6.6.6")) == "6.6.6.6"
+    assert client_ip(_request(chain, true_client_ip=" ")) == "172.16.0.1"
+
+
+@pytest.mark.parametrize(("hops", "expected"), [(1, "172.16.0.1"), (2, "1.2.3.4"), (9, "9.9.9.9")])
+def test_client_ip_counts_trusted_hops(monkeypatch, hops: int, expected: str) -> None:
+    settings = Settings(trusted_proxy_hops=hops, _env_file=None)
+    monkeypatch.setattr("backend.api.deps.get_settings", lambda: settings)
+    assert client_ip(_request("9.9.9.9, 1.2.3.4, , 172.16.0.1")) == expected
 
 
 def _chunk(content: str = "Clause 10(2) applies.", section: str = "Clause 10") -> RetrievedChunk:
@@ -258,6 +275,33 @@ def test_out_of_scope_draft_costs_nothing(api: TestClient) -> None:
     assert chain.calls == 0 and _remaining(api) == 3
 
 
+@pytest.mark.parametrize(
+    ("body", "reason_code"),
+    [
+        ({**RBI_DRAFT, "bank_complaint_date": "2026-01-01"}, "BEYOND_90_DAY_WINDOW"),
+        ({"track": "EPFO", "summary": "My PF money."}, "EPFO_INSUFFICIENT_FACTS"),
+    ],
+)
+def test_procedural_out_of_scope_draft_costs_a_credit(api: TestClient, body, reason_code) -> None:
+    letter = json.dumps({"draft_body": "To,\nThe Grievance Officer\n\nPlease help."})
+    api.app.state.gemini = chain = _Chain(letter)
+    res = api.post("/api/v1/draft", json=body, headers=HEADERS).json()
+    assert res["gate"]["status"] == "out_of_scope"
+    assert res["gate"]["reason_code"] == reason_code
+    assert res["llm_used"] and chain.calls >= 1 and _remaining(api) == 2
+    followup = {"pack_id": res["pack_id"], "question": "Please shorten the letter."}
+    assert api.post("/api/v1/followup", json=followup, headers=HEADERS).status_code == 200
+    assert api.post("/api/v1/followup", json=followup, headers=HEADERS).status_code == 402
+
+
+def test_screened_input_draft_costs_nothing(api: TestClient) -> None:
+    api.app.state.gemini = chain = _Chain("{}")
+    body = {"track": "RBI", "summary": "what is the weather tomorrow"}
+    res = api.post("/api/v1/draft", json=body, headers=HEADERS).json()
+    assert res["gate"]["reason_code"] == "INPUT_OFF_TOPIC"
+    assert chain.calls == 0 and _remaining(api) == 3
+
+
 def test_gate_never_calls_the_llm_reranker(api: TestClient, monkeypatch) -> None:
     from backend.api import routes
 
@@ -339,6 +383,41 @@ def test_hfc_pack_names_nhb_and_never_contradicts_itself() -> None:
     assert "NHB" in gate.portal_name
     assert "DO NOT FILE" not in pack.draft_body
     assert "RBI CMS" not in " ".join(pack.escalation_ladder + pack.evidence_checklist)
+
+
+@pytest.mark.parametrize(
+    ("kw", "reason_code"),
+    [
+        ({"bank_complaint_date": date(2026, 1, 1)}, "BEYOND_90_DAY_WINDOW"),
+        (
+            {"bank_complaint_date": date(2026, 1, 1), "cause_of_action_date": date(2020, 1, 1)},
+            "BEYOND_LIMITATION",
+        ),
+    ],
+)
+def test_nodal_officer_result_has_no_portal_link(kw, reason_code: str) -> None:
+    gate = _gate(**kw)
+    assert gate.reason_code == reason_code and gate.portal_url == ""
+    pack = build_deterministic_pack(gate=gate, chunks=[], redacted_summary="Fee.")
+    assert not any(line.endswith("— ") for line in pack.evidence_checklist)
+
+
+def test_other_entity_does_not_call_the_helpline_a_regulator() -> None:
+    gate = _gate(entity_type="other")
+    assert gate.portal_name == "National Consumer Helpline (NCH)"
+    assert gate.portal_url == "https://consumerhelpline.gov.in/"
+    ladder = build_deterministic_pack(gate=gate, chunks=[], redacted_summary="x").escalation_ladder
+    assert "Grievance Redressal Officer" in ladder[0]
+    assert "National Consumer Helpline" in ladder[1] and "sector regulator" in ladder[1]
+    assert "supervising regulator" not in " ".join(ladder)
+
+
+def test_provide_dates_letter_is_addressed_to_the_rpfc() -> None:
+    gate = evaluate_gate(GateRequest(track="EPFO", summary="My PF money.", today=TODAY))
+    assert gate.recommended_channel == "PROVIDE_DATES"
+    pack = build_deterministic_pack(gate=gate, chunks=[], redacted_summary="x")
+    assert pack.draft_body.startswith("To\nThe Regional Provident Fund Commissioner (RPFC)")
+    assert "EPFO FAQ" not in channel_addressee_instruction(gate)
 
 
 def test_budget_exceeded_is_not_swallowed() -> None:

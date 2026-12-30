@@ -102,6 +102,7 @@ class Settings(BaseSettings):
     gate_ip_daily: int = 15
     draft_ip_hourly: int = 6  # burst guard; daily caps below bind at 3 drafts + 3 follow-ups
     input_char_cap: int = 2000
+    trusted_proxy_hops: int = Field(default=1, ge=1)  # X-Forwarded-For hops from the right
 
     log_level: str = "INFO"
     debug_rss: bool = True

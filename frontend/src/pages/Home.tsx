@@ -412,9 +412,13 @@ export default function Home() {
           </p>
           <p className="mt-3">
             Next: {gate.next_action}{" "}
-            <a className="text-teal underline" href={gate.portal_url} target="_blank" rel="noreferrer">
-              {gate.portal_name}
-            </a>
+            {gate.portal_url ? (
+              <a className="text-teal underline" href={gate.portal_url} target="_blank" rel="noreferrer">
+                {gate.portal_name}
+              </a>
+            ) : (
+              gate.portal_name
+            )}
           </p>
           {gate.warnings.map((w) => (
             <p key={w} className="mt-2 text-sm text-amber-800">

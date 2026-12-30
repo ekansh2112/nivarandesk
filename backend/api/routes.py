@@ -38,6 +38,7 @@ from backend.drafting.pack import (
     build_deterministic_pack,
     gate_after_followup,
     generate_pack,
+    is_scope_rejection,
 )
 from backend.events import increment_event
 from backend.gates.engine import evaluate_gate
@@ -287,8 +288,8 @@ async def draft_endpoint(
     pack: PackResult
     budget_refused = False
     consumed = None
-    # Out-of-scope results never cost a credit.
-    if use_llm and gate.status != "out_of_scope":
+    # Scope rejections make no LLM call, so they never cost a credit.
+    if use_llm and not is_scope_rejection(gate):
         consumed = await credits_store.consume_pack(device_hash, ip_hash)
         snap = consumed.snapshot
         if not consumed.allowed:
@@ -429,7 +430,7 @@ async def followup_endpoint(
 
     gate = GateResult.model_validate(cached["gate"])
     consumed = None
-    if followup_screen is None and gate.status != "out_of_scope":
+    if followup_screen is None and not is_scope_rejection(gate):
         consumed = await request.app.state.credits.consume_followup(device_hash, ip_hash)
         if not consumed.allowed:
             await track(
