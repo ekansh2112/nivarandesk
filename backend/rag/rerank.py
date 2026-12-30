@@ -185,11 +185,11 @@ async def listwise_rerank(
             if time.monotonic() >= deadline:
                 break
             try:
-                resp = await http.post(url, params={"key": api_key}, json=payload)
+                resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
                 if resp.status_code == 400 and not _is_failover_response(resp):
                     # Some Gemini endpoints reject seed; retry deterministically without seed.
                     payload["generationConfig"].pop("seed", None)
-                    resp = await http.post(url, params={"key": api_key}, json=payload)
+                    resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
             except (httpx.HTTPError, TimeoutError):
                 resp = None
                 continue

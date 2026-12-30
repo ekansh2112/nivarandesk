@@ -376,7 +376,7 @@ def test_embed_and_rerank_fail_over_past_a_bad_key(status: int) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        key = request.url.params["key"]
+        key = request.headers["x-goog-api-key"]
         seen.append(key)
         if key == "pool-key-0":
             return httpx.Response(status)

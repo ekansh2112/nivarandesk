@@ -439,8 +439,8 @@ def test_unsupported_appositive_expansion_is_removed_keeping_abbreviation() -> N
 @pytest.mark.parametrize(
     "sentence",
     [
-        "Please find the necessary documents listed below.",
-        "Kindly find my bank statement below.",
+        "Please find the necessary documents attached.",
+        "Kindly find my bank statement enclosed.",
         "Please find the receipt of Rs. 500 enclosed.",
     ],
 )
@@ -462,7 +462,7 @@ def test_list_introduced_by_removed_claim_becomes_enclosure_placeholders() -> No
         repair_enclosure_claims,
     )
 
-    body = "Please find the documents listed below:\n\n1. [Copy of complaint]\n2. [Receipt]"
+    body = "Please find enclosed the documents listed below:\n\n1. [Copy of complaint]\n2. [Receipt]"
     fixed = repair_enclosure_claims(body)
     assert fixed == "Enclosures (attach if available):\n1. [Copy of complaint]\n2. [Receipt]"
     assert enclosure_claim_issues_extended(fixed) == []

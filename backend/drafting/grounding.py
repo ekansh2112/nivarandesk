@@ -66,16 +66,11 @@ _ENCLOSURE_CLAIM_RE = re.compile(
     r"(?:enclos(?:e|ed|ing)|attach(?:ed|ing)?)\b"
     r"|\b(?:i|we)\s+(?:have\s+|had\s+|hereby\s+|also\s+)*submit(?:ted)?\s+(?:the\s+|all\s+|my\s+)?"
     r"(?:supporting\s+|relevant\s+|necessary\s+)?(?:documents?|copies|proofs?|receipts?)\b"
-    r"|\b(?:is|are|been)\s+(?:enclosed|attached)\b"
-    r"|\b(?:enclosed|attached)\s+(?:herewith|here\s+with|with\s+this|along\s+with\s+this)\b"
+    # Without a first person, only letter formulas count. Passive wording ("a copy is attached")
+    # often reports the user's facts, so it is left alone: a missed claim beats a deleted fact.
+    r"|\b(?:enclosed|attached)\s+(?:herewith|here\s+with)\b"
     r"|\bherewith\s+(?:enclosed|attached)\b"
-    r"|\bcop(?:y|ies)\s+(?:of\s+[^.;\n]{0,80}?\s+)?(?:enclosed|attached)\b"
-    # "please find ... enclosed/attached", or "please find <documents> ... below"
-    r"|\b(?:please|kindly)\s+find\b(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\b(?:enclosed|attached)\b)"
-    r"|\b(?:please|kindly)\s+find\b(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\bbelow\b)"
-    r"(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\b(?:documents?|copy|copies|proofs?|receipts?|certificates?|"
-    r"(?:bank|account)\s+statements?|forms?|passbook|declaration|screenshots?|evidence|annexures?|"
-    r"acknowledge?ment)\b(?!\s+(?:number|no\b|id\b|details?)))",
+    r"|\b(?:please|kindly)\s+find\b(?=(?:(?<=\bRs)\.|[^.!?\n]){0,120}?\b(?:enclosed|attached)\b)",
     re.IGNORECASE,
 )
 
@@ -97,9 +92,28 @@ def strip_enclosure_section(text: str) -> str:
     return "\n".join(out)
 
 
+# "The reply stated that a copy is attached" reports someone else's claim, not the writer's.
+_REPORTED_CUE_RE = re.compile(
+    r"(?<!\bas )(?<!\bi )(?<!\bwe )\b(?:claim(?:s|ed)|said|says|stated|states|replied|mentions|"
+    r"mentioned|wrote)\b",
+    re.IGNORECASE,
+)
+_FIRST_PERSON_RE = re.compile(r"(?:i|we)\b", re.IGNORECASE)
+
+
+def _writer_claim(text: str, pattern: re.Pattern[str]) -> bool:
+    for m in pattern.finditer(text):
+        if _FIRST_PERSON_RE.match(m.group(0)):
+            return True
+        start = max(text.rfind(mark, 0, m.start()) for mark in (". ", "! ", "? ", "\n")) + 1
+        if not _REPORTED_CUE_RE.search(text[start : m.end()]):
+            return True
+    return False
+
+
 def enclosure_claim_issues(draft_body: str) -> list[str]:
     body = strip_enclosure_section(draft_body)
-    if _ENCLOSURE_CLAIM_RE.search(body):
+    if _writer_claim(body, _ENCLOSURE_CLAIM_RE):
         return [
             "Do not claim that any document is enclosed, attached, or submitted. Remove such "
             "statements and, if supporting documents are relevant, add a final section headed "
@@ -400,8 +414,7 @@ _SUBMITTING_CLAIM_RE = re.compile(
     r"(?:submitting|enclosing|attaching)\s+"
     r"(?:herewith\s+)?(?:my|our|the|a|an)?\s*(?:physical\s+|original\s+|signed\s+|duly\s+\w+\s+)?"
     r"(?:joint\s+declaration|declaration|documents?|copies|copy|proofs?|receipts?|forms?|"
-    r"certificates?|statements?|passbook)\b"
-    r"|\benclosed\s+(?:are|is|please\s+find)\b|\bplease\s+find\s+(?:enclosed|attached)\b",
+    r"certificates?|statements?|passbook)\b",
     re.IGNORECASE,
 )
 
@@ -410,7 +423,9 @@ _LIST_ITEM_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)]|[a-zA-Z][.)]|\[)\s*\S")
 
 
 def _claim_in(sentence: str) -> bool:
-    return bool(_ENCLOSURE_CLAIM_RE.search(sentence) or _SUBMITTING_CLAIM_RE.search(sentence))
+    return _writer_claim(sentence, _ENCLOSURE_CLAIM_RE) or _writer_claim(
+        sentence, _SUBMITTING_CLAIM_RE
+    )
 
 
 def enclosure_claim_issues_extended(draft_body: str) -> list[str]:
@@ -690,21 +705,35 @@ def repair_quoted_titles(text: str, support_texts: list[str]) -> str:
 
 
 # --- 9. dangling sentence endings -----------------------------------------------------
+# Only clear truncation: a lowercase function word closing a sentence ("... fee of."), or left
+# unpunctuated at the end of the text or of a paragraph. Anything doubtful is left alone.
 _DANGLING_RE = re.compile(
-    r"\b(?:of|to|for|with|from|by|within|and|or|the|a|an|in|on|at|as|than)\s*[.;]",
+    r"(?P<prev>[A-Za-z0-9\]\)%]+)[ \t]+(?P<word>of|the|and|or|to|with|from|by|within)\b"
+    r"(?:(?=[ \t]*[.;](?:[ \t]*$|[ \t]+[A-Z]))|(?=[ \t]*(?:\Z|\n[ \t]*\n\s*(?:\Z|[A-Z]))))",
+    re.MULTILINE,
+)
+# Words after which a preposition naturally ends a sentence ("the officer I spoke to.").
+_STRANDING_RE = re.compile(
+    r"\w+ed|spoke|speak|talk|write|wrote|written|went|go|gone|come|came|deal|dealt|heard|hear|aware|"
+    r"unaware|think|thought|sent|send|paid|sold|held|got|get|stand|stood|belongs?|consists?|reply|"
+    r"respond|want|have|had|need|me|us|him|her|them|not|able|supposed|going|from",
     re.IGNORECASE,
 )
 
 
+def _is_truncation(m: re.Match[str]) -> bool:
+    if m.group("word") in ("the", "and", "or"):
+        return True
+    return not _STRANDING_RE.fullmatch(m.group("prev"))
+
+
 def dangling_sentence_issues(text: str) -> list[str]:
     """Sentences that end on a preposition/conjunction/article are truncated or garbled."""
-    bad = []
-    for m in _DANGLING_RE.finditer(text):
-        tail = text[max(0, m.start() - 60): m.end()]
-        # placeholders and abbreviations such as "No." are not dangling
-        if re.search(r"\bNo\s*\.$", m.group(0)):
-            continue
-        bad.append(tail.strip().replace("\n", " "))
+    bad = [
+        text[max(0, m.start() - 60) : m.end() + 1].strip().replace("\n", " ")
+        for m in _DANGLING_RE.finditer(text)
+        if _is_truncation(m)
+    ]
     if not bad:
         return []
     return [
@@ -734,12 +763,12 @@ def repair_dangling_sentences(text: str) -> str:
     """Drop a trailing preposition/conjunction left by a truncated sentence ending."""
 
     def repl(m: re.Match[str]) -> str:
-        if re.search(r"\bNo\s*\.$", m.group(0)):
-            return m.group(0)
-        return m.group(0).rstrip()[-1]
+        return m.group("prev") if _is_truncation(m) else m.group(0)
 
-    text = _DANGLING_RE.sub(repl, text)
-    return re.sub(r"[ \t]+([.;])", r"\1", text)
+    # Repeat so that "... a copy of the." loses both words.
+    while (fixed := _DANGLING_RE.sub(repl, text)) != text:
+        text = fixed
+    return text
 
 
 def cleanup_empty_brackets(text: str) -> str:

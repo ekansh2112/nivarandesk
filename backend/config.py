@@ -7,7 +7,7 @@ import re
 from functools import lru_cache
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 _NUMBERED_DRAFT_KEY = re.compile(r"GEMINI_DRAFT_KEY_(\d+)", re.I)
 
@@ -24,6 +24,32 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ):
+        def numbered_keys_from_env_file() -> dict[str, object]:
+            # Numbered keys have no declared field, so collect them from the env file here.
+            found = {
+                name: value
+                for name, value in getattr(dotenv_settings, "env_vars", {}).items()
+                if value and _NUMBERED_DRAFT_KEY.fullmatch(name)
+            }
+            return {"env_file_draft_keys": found}
+
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+            numbered_keys_from_env_file,
+        )
 
     app_name: str = "NivaranDesk"
     app_version: str = "0.2.0"
@@ -47,9 +73,10 @@ class Settings(BaseSettings):
     gemini_embedding_dim: int = 768
 
     # Drafting provider chain: pooled Gemini keys (round-robin) -> TriStack (last resort).
-    # GEMINI_DRAFT_KEY_3 and higher are read straight from the process environment.
+    # GEMINI_DRAFT_KEY_3 and higher come from the process environment or .env (environment wins).
     gemini_draft_key_1: str | None = None
     gemini_draft_key_2: str | None = None
+    env_file_draft_keys: dict[str, str] = Field(default_factory=dict, repr=False)
     tristack_api_key: str | None = None
     tristack_model: str = "nova-lite"
     provider_cooldown_seconds: int = 60
@@ -102,12 +129,17 @@ class Settings(BaseSettings):
 
     @property
     def _draft_keys(self) -> list[str | None]:
-        numbered = sorted(
-            (int(m.group(1)), value)
-            for name, value in os.environ.items()
+        numbered = {
+            int(m.group(1)): value
+            for source in (self.env_file_draft_keys, os.environ)
+            for name, value in source.items()
             if (m := _NUMBERED_DRAFT_KEY.fullmatch(name)) and int(m.group(1)) >= 3
-        )
-        return [self.gemini_draft_key_1, self.gemini_draft_key_2, *(v for _, v in numbered)]
+        }
+        return [
+            self.gemini_draft_key_1,
+            self.gemini_draft_key_2,
+            *(numbered[n] for n in sorted(numbered)),
+        ]
 
     @property
     def _general_keys(self) -> list[str | None]:

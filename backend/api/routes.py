@@ -130,6 +130,11 @@ def _screened_gate(track: str, screen: InputScreen) -> GateResult:
     )
 
 
+def _screen_summary(summary: str) -> InputScreen | None:
+    """The summary is optional: with only structured fields there is nothing to screen."""
+    return screen_input(summary) if summary.strip() else None
+
+
 def _screened_pack(screen: InputScreen) -> PackResult:
     return PackResult(
         diagnosis=screen.message,
@@ -213,7 +218,7 @@ async def gate_endpoint(
     await _rate(request, "gate-d", settings.gate_ip_daily, 86400)
 
     req = GateRequest.model_validate(payload.model_dump())
-    screen = screen_input(payload.summary)
+    screen = _screen_summary(payload.summary)
     result = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     summary = redacted_summary(payload.summary)
     chunks = [] if screen else await _retrieve(request, payload.track, summary, result, payload)
@@ -247,7 +252,7 @@ async def draft_endpoint(
     cache = request.app.state.cache
 
     req = GateRequest.model_validate(payload.model_dump())
-    screen = screen_input(payload.summary)
+    screen = _screen_summary(payload.summary)
     gate = _screened_gate(payload.track, screen) if screen else evaluate_gate(req)
     await track(request, "draft_requested", {"track": payload.track})
     await track(request, "gate_completed", {**_gate_props(gate), "source": "draft"})
@@ -381,10 +386,15 @@ async def followup_endpoint(
     x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
 ) -> DraftOut:
     settings = _settings(request)
-    await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
-    await _daily_visitor_limit(
-        request, "followup-d", settings.followup_ip_daily, DAILY_FOLLOWUP_LIMIT_MESSAGE
-    )
+    followup_screen = screen_followup(payload.question)
+    if followup_screen is None:
+        await _rate(request, "draft-h", settings.draft_ip_hourly, 3600)
+        await _daily_visitor_limit(
+            request, "followup-d", settings.followup_ip_daily, DAILY_FOLLOWUP_LIMIT_MESSAGE
+        )
+    else:
+        # A screened question costs no LLM call: keep a burst guard apart from the real limits.
+        await _rate(request, "followup-screened-h", settings.draft_ip_hourly, 3600)
     device_hash, ip_hash = _ids(request, x_device_id)
     await track(request, "followup_requested")
     retry_seen.set(False)
@@ -397,10 +407,16 @@ async def followup_endpoint(
         await track(request, "followup_failed", {"error_class": "wrong_device", "status_code": 403})
         raise HTTPException(status_code=403, detail="This pack belongs to another device.")
 
-    decision = await request.app.state.credits.consume_followup(device_hash, ip_hash)
-    if not decision.allowed:
-        await track(request, "followup_failed", {"error_class": "followup_limit", "status_code": 402})
-        raise HTTPException(status_code=402, detail=decision.reason)
+    if followup_screen is None:
+        decision = await request.app.state.credits.consume_followup(device_hash, ip_hash)
+        if not decision.allowed:
+            await track(
+                request, "followup_failed", {"error_class": "followup_limit", "status_code": 402}
+            )
+            raise HTTPException(status_code=402, detail=decision.reason)
+        snap = decision.snapshot
+    else:
+        snap = await request.app.state.credits.snapshot(device_hash, ip_hash)
 
     from backend.gates.types import GateResult
 
@@ -412,9 +428,7 @@ async def followup_endpoint(
 
     b = await request.app.state.budget.snapshot()
     use_llm = bool(getattr(request.app.state.gemini, "enabled", False)) and not b.exhausted
-    followup_screen = screen_followup(payload.question)
     if followup_screen is not None:
-        use_llm = False
         await track(
             request,
             "gate_completed",
@@ -460,7 +474,6 @@ async def followup_endpoint(
         )
         pack.warning = "Follow-up answered in checklist mode (budget or LLM unavailable)."
 
-    snap = decision.snapshot
     credits_out = CreditsOut(
         period=snap.period,
         packs_remaining=snap.remaining,

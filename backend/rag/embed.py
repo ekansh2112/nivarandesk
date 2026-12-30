@@ -58,7 +58,7 @@ async def _embed_batch_with_key(
             for t in batch
         ]
     }
-    resp = await http.post(url, params={"key": api_key}, json=payload)
+    resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
     if _is_failover_response(resp):
         return None, True, resp.status_code
     if resp.status_code >= 400:
@@ -171,7 +171,7 @@ async def _embed_one(
         "taskType": task_type,
         "outputDimensionality": settings.gemini_embedding_dim,
     }
-    resp = await http.post(url, params={"key": api_key}, json=payload)
+    resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
     if _is_failover_response(resp):
         return None, True, resp.status_code
     if resp.status_code >= 400:

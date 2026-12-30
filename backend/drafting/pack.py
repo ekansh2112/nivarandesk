@@ -20,6 +20,7 @@ from backend.drafting.grounding import (
     repair_dangling_sentences,
     repair_draft,
     repair_instruction_echo,
+    repair_unsupported_references,
     unsupported_reference_issues,
 )
 from backend.gates.types import GateResult
@@ -506,11 +507,20 @@ async def generate_pack(
         verification.draft_body = repaired_body
     data = {**data, "diagnosis": repaired_diag}
 
-    diagnosis = _UUID_RE.sub("", str(data.get("diagnosis") or base.diagnosis))[:1200]
-    checklist = _as_str_list(data.get("evidence_checklist")) or base.evidence_checklist
-    ladder = _as_str_list(data.get("escalation_ladder")) or base.escalation_ladder
+    def clean(value: str) -> str:
+        """Same link / circular / instruction-echo repair as the letter, for the other fields."""
+        fixed = repair_unsupported_references(value, support)
+        fixed = repair_instruction_echo(fixed, _PROMPT_LEAK_RE)
+        return value if fixed == value else cleanup_empty_brackets(fixed).strip()
+
+    def clean_list(value: object) -> list[str]:
+        return [fixed for item in _as_str_list(value) if (fixed := clean(item))]
+
+    diagnosis = clean(_UUID_RE.sub("", str(data.get("diagnosis") or "")))[:1200] or base.diagnosis
+    checklist = clean_list(data.get("evidence_checklist")) or base.evidence_checklist
+    ladder = clean_list(data.get("escalation_ladder")) or base.escalation_ladder
     if gate.track == "EPFO" and gate.status != "out_of_scope":
-        rti = str(data.get("rti_draft") or "").strip() or base.rti_draft
+        rti = clean(str(data.get("rti_draft") or "").strip()) or base.rti_draft
         if rti:
             rti = redact(rti, for_llm=False).text
     else:

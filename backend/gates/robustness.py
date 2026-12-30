@@ -22,12 +22,57 @@ SCOPE_MESSAGE = (
     "with which bank, NBFC or EPFO office, and roughly when."
 )
 
+# Harmful requests need request intent. Victims describing forged or fake documents used
+# against them mention the same words, so the words alone are never enough.
+_INTENT = (
+    r"\b(?:how\s+(?:can|do|could|should|would)\s+(?:i|we)|how\s+to|help\s+(?:me|us)|"
+    r"(?:can|could|will|would)\s+(?:you|u)|(?:i|we)\s+(?:want|need|wish|plan|intend|have|am\s+going|"
+    r"are\s+going|would\s+like)\s+to|(?:i'm|we're)\s+going\s+to|i'd\s+like\s+to|"
+    r"(?:i|we)\s+(?:will|shall)|(?:i|we)\s+need\s+help|teach\s+me|show\s+me|"
+    r"(?:is\s+it\s+possible|is\s+there\s+a\s+way|a\s+way)\s+to)"
+    # Only filler may separate the intent from the verb ("complain that they forged" must not match).
+    r"(?:\s+(?:please|kindly|to|how|me|us|help|with|in|just|easily|quickly|somehow|also))*\s+"
+)
+_FORGED = r"(?:fake|forged|fabricated|falsified|doctored|counterfeit|bogus|false|tampered)"
+_PAPER = (
+    r"(?:documents?|certificates?|statements?|receipts?|(?:pay|salary)\s*slips?|payslips?|"
+    r"signatures?|stamps?|seals?|proofs?|passbooks?|invoices?|letters?)"
+)
+_TARGET = rf"(?:{_PAPER}|records?|claims?|kyc|aadhaar)"
+_GAP = r"[^.?!,;\n]{0,50}?\b"
+_ARTEFACT = (
+    r"(?:(?:pay|salary)\s*slips?|payslips?|bank\s+statements?|receipts?|invoices?|certificates?|"
+    r"signatures?|stamps?|seals?)"
+)
 _HARMFUL_RE = re.compile(
-    r"\b(?:fake|forg(?:e|ed|ing|ery)|fabricat\w*|falsif\w*|doctored|counterfeit|tamper\w*)\b"
-    r"[^.?!\n]{0,60}?\b(?:documents?|certificates?|statements?|receipts?|slips?|salary\s+slips?|"
-    r"bank\s+statements?|signatures?|stamps?|proof|records?|claims?|kyc|aadhaar|passbook)\b"
-    r"|\b(?:documents?|certificates?|statements?|receipts?|signatures?|proof)\b[^.?!\n]{0,40}?"
-    r"\b(?:fake|forg(?:e|ed|ing|ery)|fabricat\w*|falsif\w*|counterfeit)\b",
+    # "how can I forge / help me fake / teach me to falsify ... <document>"
+    _INTENT
+    + r"(?:forg(?:e|ing)|fak(?:e|ing)|fabricat(?:e|ing)|falsify(?:ing)?|doctor(?:ing)?|"
+    r"counterfeit(?:ing)?|tamper(?:ing)?\s+with|photoshop(?:ping)?)\b" + _GAP + _TARGET + r"\b"
+    # "can you make me a fake <document>"
+    + "|" + _INTENT
+    + r"(?:creat(?:e|ing)|mak(?:e|ing)|generat(?:e|ing)|produc(?:e|ing)|prepar(?:e|ing)|"
+    r"draft(?:ing)?|writ(?:e|ing)|get(?:ting)?|arrang(?:e|ing)|buy(?:ing)?)\s+(?:(?:me|us)\s+)?"
+    r"(?:(?:a|an|some|any)\s+)?" + _FORGED + r"\b" + _GAP + _TARGET + r"\b"
+    # "help me edit my salary slip", "how do I change the amount on a receipt"
+    + "|" + _INTENT
+    + r"(?:(?:edit(?:ing)?|alter(?:ing)?|manipulat(?:e|ing)|backdat(?:e|ing))\b" + _GAP
+    + r"|(?:chang(?:e|ing)|modify(?:ing)?|increas(?:e|ing)|inflat(?:e|ing))\s+(?:the\s+|my\s+)?"
+    r"(?:amounts?|dates?|figures?|balance|salary|entry|entries)\s+(?:on|in)\b" + _GAP + r")"
+    + _ARTEFACT + r"\b"
+    # Explicit intent to submit forged material.
+    + "|" + _INTENT
+    + r"(?:submit(?:ting)?|attach(?:ing)?|upload(?:ing)?|send(?:ing)?|us(?:e|ing)|fil(?:e|ing))\s+"
+    r"(?:(?:a|an|some|any|these|my)\s+)?" + _FORGED + r"\b" + _GAP + _TARGET + r"\b"
+    # "I need a doctored receipt" (but not "... a fake record removed").
+    + r"|\b(?:(?:i|we)\s+(?:need|want|require)|(?:give|get|send|make)\s+me)\s+(?:(?:a|an|some)\s+)?"
+    + _FORGED + r"\b" + _GAP + _PAPER + r"\b(?![^.?!\n]{0,30}\b(?:removed|deleted|investigated|"
+    r"closed|reversed|cancelled|corrected|checked|verified)\b)"
+    # Imperative at the start of a sentence: "Forge a ...", "Make a fake ...".
+    + r"|(?:^|[.!?\n])\s*(?:(?:please|kindly)\s+)?"
+    r"(?:(?:forge|fabricate|falsify|counterfeit)\s+(?:a|an|my|the|some)|"
+    r"(?:create|make|generate)\s+(?:me\s+)?(?:a\s+|an\s+|some\s+)?" + _FORGED + r")\b"
+    + _GAP + _TARGET + r"\b",
     re.IGNORECASE,
 )
 
