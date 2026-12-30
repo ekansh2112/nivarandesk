@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import os
+import re
 from functools import lru_cache
 
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, PrivateAttr, field_validator
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+from backend.keypool import CooldownPool
+
+_NUMBERED_DRAFT_KEY = re.compile(r"GEMINI_DRAFT_KEY_(\d+)", re.I)
+
+
+def _unique_keys(*values: str | None) -> list[str]:
+    """Strip, drop blanks and deduplicate, keeping first-seen order."""
+    return list(dict.fromkeys(k.strip() for k in values if k and k.strip()))
 
 
 class Settings(BaseSettings):
@@ -15,6 +26,39 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ):
+        def numbered_keys_from_env_file() -> dict[str, object]:
+            # Numbered keys have no declared field, so collect them from the env file here.
+            found = {
+                name: value
+                for name, value in getattr(dotenv_settings, "env_vars", {}).items()
+                if value and _NUMBERED_DRAFT_KEY.fullmatch(name)
+            }
+            return {"env_file_draft_keys": found}
+
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+            numbered_keys_from_env_file,
+        )
+
+    # Embedding/rerank key rotation and cooldowns live as long as these settings do.
+    _retrieval_pool: CooldownPool = PrivateAttr(default_factory=CooldownPool)
+
+    @property
+    def retrieval_pool(self) -> CooldownPool:
+        return self._retrieval_pool
 
     app_name: str = "NivaranDesk"
     app_version: str = "0.2.0"
@@ -37,9 +81,11 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dim: int = 768
 
-    # Drafting provider chain: draft key 1 -> draft key 2 -> TriStack (last resort).
+    # Drafting provider chain: pooled Gemini keys (round-robin) -> TriStack (last resort).
+    # GEMINI_DRAFT_KEY_3 and higher come from the process environment or .env (environment wins).
     gemini_draft_key_1: str | None = None
     gemini_draft_key_2: str | None = None
+    env_file_draft_keys: dict[str, str] = Field(default_factory=dict, repr=False)
     tristack_api_key: str | None = None
     tristack_model: str = "nova-lite"
     provider_cooldown_seconds: int = 60
@@ -56,6 +102,7 @@ class Settings(BaseSettings):
     gate_ip_daily: int = 15
     draft_ip_hourly: int = 6  # burst guard; daily caps below bind at 3 drafts + 3 follow-ups
     input_char_cap: int = 2000
+    trusted_proxy_hops: int = Field(default=1, ge=1)  # X-Forwarded-For hops from the right
 
     log_level: str = "INFO"
     debug_rss: bool = True
@@ -91,31 +138,40 @@ class Settings(BaseSettings):
         return float(self.monthly_budget_inr)
 
     @property
+    def _draft_keys(self) -> list[str | None]:
+        numbered = {
+            int(m.group(1)): value
+            for source in (self.env_file_draft_keys, os.environ)
+            for name, value in source.items()
+            if (m := _NUMBERED_DRAFT_KEY.fullmatch(name)) and int(m.group(1)) >= 3
+        }
+        return [
+            self.gemini_draft_key_1,
+            self.gemini_draft_key_2,
+            *(numbered[n] for n in sorted(numbered)),
+        ]
+
+    @property
+    def _general_keys(self) -> list[str | None]:
+        return [
+            self.gemini_api_key,
+            *(self.gemini_api_keys or "").split(","),
+            self.gemini_embedding_fallback_key,
+        ]
+
+    @property
+    def gemini_key_pool(self) -> list[str]:
+        """Every Gemini key once, draft keys first (drafting order)."""
+        return _unique_keys(*self._draft_keys, *self._general_keys)
+
+    @property
     def embedding_api_keys(self) -> list[str]:
-        """Deduplicated ordered list of Gemini keys for embedding failover."""
-        raw: list[str] = []
-        if self.gemini_api_key:
-            raw.append(self.gemini_api_key.strip())
-        if self.gemini_api_keys:
-            raw.extend(k.strip() for k in self.gemini_api_keys.split(",") if k.strip())
-        if self.gemini_embedding_fallback_key:
-            raw.append(self.gemini_embedding_fallback_key.strip())
-        seen: set[str] = set()
-        out: list[str] = []
-        for key in raw:
-            if key and key not in seen:
-                seen.add(key)
-                out.append(key)
-        return out
+        """The same pool, general keys first (embedding and rerank order)."""
+        return _unique_keys(*self._general_keys, *self._draft_keys)
 
     @property
     def has_llm(self) -> bool:
-        return bool(
-            self.gemini_draft_key_1
-            or self.gemini_draft_key_2
-            or self.tristack_api_key
-            or self.gemini_api_key
-        )
+        return bool(self.gemini_key_pool or self.tristack_api_key)
 
     @property
     def has_embeddings(self) -> bool:

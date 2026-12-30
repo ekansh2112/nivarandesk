@@ -256,7 +256,11 @@ def compute_metrics(
             "latency_p95_ms": percentile(lat, 0.95),
             "provider_share": providers,
             "fallback_share_pct": _pct(
-                sum(1 for e in llm_ok if _props(e).get("provider") not in (None, "gemini_draft_1")),
+                sum(
+                    1
+                    for e in llm_ok
+                    if not str(_props(e).get("provider") or "gemini_").startswith("gemini_")
+                ),
                 len(llm_ok),
             ),
             "validator_retry_rate_pct": _pct(retries, len(llm_ok)),

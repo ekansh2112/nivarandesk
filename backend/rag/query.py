@@ -60,7 +60,15 @@ _EXPANSIONS: list[tuple[str | None, re.Pattern[str], str]] = [
         "RBI",
         re.compile(
             r"\b(failed\s*(?:upi|imps|atm|card|transaction|payment)|debited.*not\s*credited|"
-            r"auto-?reversal|cash\s*not\s*dispensed|tat)\b",
+            r"auto-?reversal|tat|"
+            # Negated delivery/credit of cash or funds, allowing auxiliary words in between
+            # ("cash not dispensed", "no cash was dispensed", "cash never dispensed").
+            r"(?:cash|amount|money|funds?)\s+(?:was\s+|were\s+|is\s+|has\s+|had\s+)?"
+            r"(?:not|never)\s+(?:been\s+)?(?:dispensed|credited|received|delivered)|"
+            r"(?:no|without)\s+(?:cash|amount|money|funds?)\s+(?:was\s+|were\s+)?"
+            r"(?:dispensed|credited|received|delivered)|"
+            r"(?:did\s*n[o']t|didn\s*not|didnt)\s+(?:dispense|credit|receive)\s+(?:any\s+)?"
+            r"(?:cash|amount|money|funds?))\b",
             re.IGNORECASE,
         ),
         "DPSS.CO.PD 629 TAT auto-reversal T+1 T+5 100 per day compensation",

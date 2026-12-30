@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -21,6 +22,9 @@ from backend.credits.meter import InMemoryCreditStore, PostgresCreditStore
 from backend.credits.rate_limit import InMemoryRateLimiter, PostgresRateLimiter
 from backend.db import close_pool, connect_pool
 from backend.rag.retrieve import InMemoryCorpus, PostgresCorpus, RetrievedChunk
+
+# httpx logs every request URL at INFO; keep outbound URLs out of the server logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 SEED_HINT = Path(__file__).resolve().parent.parent / "corpus" / "seed"
 

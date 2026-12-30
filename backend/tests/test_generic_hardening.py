@@ -353,7 +353,7 @@ def test_embed_texts_fails_over_on_429_and_503_without_logging_secrets(caplog: p
     seen_keys: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        key = request.url.params.get("key", "")
+        key = request.headers.get("x-goog-api-key", "")
         seen_keys.append(key)
         if key == "secret-key-1":
             return httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED"}})

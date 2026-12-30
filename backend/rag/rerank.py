@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import httpx
 
+from backend.budget.ledger import BudgetStore
 from backend.config import Settings
+from backend.rag.embed import _is_failover_response, available_keys, bench_key
 from backend.rag.retrieve import RetrievedChunk
 
 _INDEX_RE = re.compile(r"\d+")
@@ -17,6 +20,7 @@ _COMPANION_SUFFIXES = frozenset(
 _HYBRID_SUBSTANTIVE_WINDOW = 6
 _MAX_PER_CIRCULAR = 1
 _MAX_PER_FAMILY = 2
+_TIME_BUDGET_SECONDS = 30.0  # no further key is tried after this
 
 
 def _doc_family(circular_no: str) -> str:
@@ -138,11 +142,15 @@ async def listwise_rerank(
     *,
     top_n: int = 5,
     client: httpx.AsyncClient | None = None,
+    budget: BudgetStore | None = None,
 ) -> list[RetrievedChunk]:
     if not chunks:
         return []
     canonical = _canonical_sort(chunks)
-    if not settings.gemini_api_key or len(canonical) <= top_n:
+    if not settings.embedding_api_keys or len(canonical) <= top_n:
+        return fallback_rerank(query, canonical, top_n)
+    keys = available_keys(settings, settings.gemini_model)
+    if not keys:
         return fallback_rerank(query, canonical, top_n)
 
     numbered = []
@@ -176,14 +184,36 @@ async def listwise_rerank(
     own = client is None
     http = client or httpx.AsyncClient(timeout=20.0)
     try:
-        resp = await http.post(url, params={"key": settings.gemini_api_key}, json=payload)
-        if resp.status_code == 400:
-            # Some Gemini endpoints reject seed; retry deterministically without seed.
-            payload["generationConfig"].pop("seed", None)
-            resp = await http.post(url, params={"key": settings.gemini_api_key}, json=payload)
-        if resp.status_code >= 400:
+        resp = None
+        deadline = time.monotonic() + _TIME_BUDGET_SECONDS
+        for api_key in keys:
+            if time.monotonic() >= deadline:
+                break
+            try:
+                resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
+                if resp.status_code == 400 and not _is_failover_response(resp):
+                    # Some Gemini endpoints reject seed; retry deterministically without seed.
+                    payload["generationConfig"].pop("seed", None)
+                    resp = await http.post(url, headers={"x-goog-api-key": api_key}, json=payload)
+            except (httpx.HTTPError, TimeoutError):
+                resp = None
+                continue
+            if not _is_failover_response(resp):
+                break
+            bench_key(settings, settings.gemini_model, api_key, resp)
+        if resp is None or resp.status_code >= 400:
             return fallback_rerank(query, canonical, top_n)
-        text = _first_text(resp.json())
+        body = resp.json()
+        if budget is not None:  # free key: token counts are recorded at zero cost
+            usage = body.get("usageMetadata") or {}
+            rid = await budget.reserve(endpoint="rerank", model=settings.gemini_model, cost_inr=0.0)
+            await budget.settle(
+                rid,
+                input_tokens=int(usage.get("promptTokenCount") or 0),
+                output_tokens=int(usage.get("candidatesTokenCount") or 0),
+                cost_inr=0.0,
+            )
+        text = _first_text(body)
         order = _parse_order(text, n=len(canonical))
         if not order:
             return fallback_rerank(query, canonical, top_n)

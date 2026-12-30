@@ -81,7 +81,8 @@ class InMemoryBudgetStore:
         self, *, endpoint: str, model: str, cost_inr: float, period: str | None = None
     ) -> str:
         snap = await self.snapshot(period=period)
-        if snap.spent_inr + cost_inr > self.cap_inr + 1e-9:
+        # Zero-cost (free-tier) rows are bookkeeping only and are never refused.
+        if cost_inr > 0 and snap.spent_inr + cost_inr > self.cap_inr + 1e-9:
             raise BudgetExceeded(snap.spent_inr, self.cap_inr)
         rid = str(uuid.uuid4())
         self.rows[rid] = {
@@ -169,7 +170,7 @@ class PostgresBudgetStore:
                     period,
                 )
                 spent = float(row["spent"])
-                if spent + cost_inr > self.cap_inr + 1e-9:
+                if cost_inr > 0 and spent + cost_inr > self.cap_inr + 1e-9:
                     raise BudgetExceeded(spent, self.cap_inr)
                 await conn.execute(
                     """

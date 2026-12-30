@@ -4,17 +4,22 @@ from __future__ import annotations
 
 from fastapi import Header, Request
 
-from backend.config import Settings
+from backend.config import Settings, get_settings
 from backend.credits.meter import hash_subject
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client:
+    """Caller address. Prefer the headers the Cloudflare edge overwrites; otherwise count
+    trusted_proxy_hops from the right of X-Forwarded-For (further left is client-supplied)."""
+    for header in ("true-client-ip", "cf-connecting-ip"):
+        if value := request.headers.get(header, "").strip():
+            return value
+    forwarded = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+    if parts := [p.strip() for p in forwarded if p.strip()]:
+        return parts[-min(get_settings().trusted_proxy_hops, len(parts))]
+    if request.client and request.client.host:
         return request.client.host
-    return "0.0.0.0"
+    return "unknown"
 
 
 def identities(

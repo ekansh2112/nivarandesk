@@ -26,6 +26,7 @@ export default function Home() {
   const [gate, setGate] = useState<GateOut | null>(null);
   const [pack, setPack] = useState<DraftOut | null>(null);
   const [followup, setFollowup] = useState("");
+  const [followupNotice, setFollowupNotice] = useState<string | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(false);
 
   const [claimType, setClaimType] = useState("form19");
@@ -105,6 +106,7 @@ export default function Home() {
   async function runDraft() {
     trackEvent("gate_started", { track, action: "draft" });
     setError(null);
+    setFollowupNotice(null);
     setBusy("draft");
     try {
       const out = await postDraft(payload);
@@ -121,13 +123,20 @@ export default function Home() {
   async function runFollowup() {
     if (!pack) return;
     setError(null);
+    setFollowupNotice(null);
     setBusy("follow");
     try {
       const out = await postFollowup(pack.pack_id, followup);
+      if (out.gate.reason_code.startsWith("INPUT_")) {
+        // Screened question: keep the draft on screen and the text in the box for editing.
+        setFollowupNotice(out.diagnosis);
+        return;
+      }
       setPack(out);
+      setGate(out.gate);
       setFollowup("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Follow-up failed");
+      setFollowupNotice(err instanceof Error ? err.message : "Follow-up failed");
     } finally {
       setBusy(null);
     }
@@ -403,9 +412,13 @@ export default function Home() {
           </p>
           <p className="mt-3">
             Next: {gate.next_action}{" "}
-            <a className="text-teal underline" href={gate.portal_url} target="_blank" rel="noreferrer">
-              {gate.portal_name}
-            </a>
+            {gate.portal_url ? (
+              <a className="text-teal underline" href={gate.portal_url} target="_blank" rel="noreferrer">
+                {gate.portal_name}
+              </a>
+            ) : (
+              gate.portal_name
+            )}
           </p>
           {gate.warnings.map((w) => (
             <p key={w} className="mt-2 text-sm text-amber-800">
@@ -482,6 +495,11 @@ export default function Home() {
             >
               {busy === "follow" ? "Refining…" : "Refine once"}
             </button>
+            {followupNotice && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm" role="alert">
+                {followupNotice}
+              </p>
+            )}
           </div>
 
           {!feedbackSent && (

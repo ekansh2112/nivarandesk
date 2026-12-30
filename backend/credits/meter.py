@@ -52,6 +52,14 @@ class CreditStore(Protocol):
         self, device_hash: str, ip_hash: str, *, period: str | None = None
     ) -> CreditDecision: ...
 
+    async def refund_pack(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None: ...
+
+    async def refund_followup(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None: ...
+
 
 class InMemoryCreditStore:
     def __init__(self, *, device_limit: int = 3, ip_limit: int = 9, followup_limit: int = 1) -> None:
@@ -116,6 +124,19 @@ class InMemoryCreditStore:
             )
         self._followups[key] = used + 1
         return CreditDecision(allowed=True, snapshot=snap)
+
+    async def refund_pack(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None:
+        period = period or current_period()
+        for key in ((device_hash, "device", period), (ip_hash, "ip", period)):
+            self._packs[key] = max(0, self._packs.get(key, 0) - 1)
+
+    async def refund_followup(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None:
+        key = (device_hash, "device", period or current_period())
+        self._followups[key] = max(0, self._followups.get(key, 0) - 1)
 
 
 class PostgresCreditStore:
@@ -216,6 +237,40 @@ class PostgresCreditStore:
                 reason="No follow-up remaining for this month's packs (1 per pack).",
             )
         return CreditDecision(allowed=True, snapshot=snap)
+
+
+    async def refund_pack(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None:
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE credit_usage
+                   SET packs_used = GREATEST(packs_used - 1, 0), updated_at = now()
+                 WHERE period = $1
+                   AND (
+                        (subject_hash = $2 AND subject_type = 'device')
+                     OR (subject_hash = $3 AND subject_type = 'ip')
+                   )
+                """,
+                period or current_period(),
+                device_hash,
+                ip_hash,
+            )
+
+    async def refund_followup(
+        self, device_hash: str, ip_hash: str, *, period: str | None = None
+    ) -> None:
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE credit_usage
+                   SET followups_used = GREATEST(followups_used - 1, 0), updated_at = now()
+                 WHERE subject_hash = $1 AND subject_type = 'device' AND period = $2
+                """,
+                device_hash,
+                period or current_period(),
+            )
 
 
 class _Rollback(Exception):

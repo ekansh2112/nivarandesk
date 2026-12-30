@@ -1,11 +1,10 @@
 """Zero-cost drafting provider chain.
 
-Order: GEMINI_DRAFT_KEY_1 -> GEMINI_DRAFT_KEY_2 -> TriStack ``nova-lite`` (last resort).
-If no draft keys are configured, GEMINI_API_KEY is used as the single Gemini drafting key
-(backwards compatibility). GEMINI_API_KEY otherwise stays reserved for embeddings.
+Order: the pooled Gemini keys (see ``Settings.gemini_key_pool``), starting one key further
+along on each request, then TriStack as the last resort.
 
-A provider that answers 429 / quota / resource-exhausted is put on a short cooldown so it is
-not hammered. Logs record only the provider label, never a key.
+A key that hits a per-minute quota is benched briefly; a daily quota or a rejected key is
+benched for longer. Logs record only the provider label, never a key.
 """
 
 from __future__ import annotations
@@ -25,17 +24,17 @@ from backend.budget.gemini import (
 )
 from backend.budget.ledger import BudgetExceeded, BudgetStore
 from backend.config import Settings
+from backend.keypool import CooldownPool, failure_cooldown
 
 logger = logging.getLogger(__name__)
 
 TRISTACK_URL = "https://api.tristack.tech/v1/manifold/messages"
 TRISTACK_MIN_MAX_TOKENS = 4000
 TRANSIENT_RETRY_DELAY_SECONDS = 1.5
-PROVIDER_GEMINI_1 = "gemini_draft_1"
-PROVIDER_GEMINI_2 = "gemini_draft_2"
+# Once this much time has passed, no further Gemini key is tried (TriStack still is).
+GEMINI_TIME_BUDGET_SECONDS = 75.0
+REQUEST_TIMEOUT_SECONDS = 60.0
 PROVIDER_TRISTACK = "tristack_nova_lite"
-
-_QUOTA_MARKERS = ("resource_exhausted", "quota", "rate limit", "rate_limit", "too many requests")
 
 # Generic output-format instruction for providers without an enforced response schema.
 JSON_OUTPUT_INSTRUCTION = (
@@ -60,15 +59,16 @@ class Provider:
 
 
 def build_providers(settings: Settings) -> list[Provider]:
-    providers: list[Provider] = []
-    k1 = (settings.gemini_draft_key_1 or "").strip()
-    k2 = (settings.gemini_draft_key_2 or "").strip()
-    if not k1 and not k2 and settings.gemini_api_key:
-        k1 = settings.gemini_api_key.strip()
-    if k1:
-        providers.append(Provider(PROVIDER_GEMINI_1, "gemini", k1, settings.gemini_model))
-    if k2 and k2 != k1:
-        providers.append(Provider(PROVIDER_GEMINI_2, "gemini", k2, settings.gemini_model))
+    # Labels follow the pool position; the first two keep their historical names.
+    providers = [
+        Provider(
+            f"gemini_draft_{n}" if n <= 2 else f"gemini_key_{n}",
+            "gemini",
+            key,
+            settings.gemini_model,
+        )
+        for n, key in enumerate(settings.gemini_key_pool, start=1)
+    ]
     if settings.tristack_api_key:
         label = (
             PROVIDER_TRISTACK
@@ -77,11 +77,6 @@ def build_providers(settings: Settings) -> list[Provider]:
         )
         providers.append(Provider(label, "tristack", settings.tristack_api_key.strip(), settings.tristack_model))
     return providers
-
-
-def _quota_text(text: str) -> bool:
-    low = (text or "").lower()
-    return any(m in low for m in _QUOTA_MARKERS)
 
 
 def tristack_text(body: dict[str, Any]) -> str:
@@ -128,7 +123,7 @@ class DraftingChain:
         self.budget = budget
         self._http = http
         self._clock = clock
-        self._cooldown_until: dict[str, float] = {}
+        self._pool = CooldownPool(clock)
 
     @property
     def providers(self) -> list[Provider]:
@@ -139,12 +134,11 @@ class DraftingChain:
         return bool(self.providers)
 
     def cooling_down(self, label: str) -> bool:
-        return self._cooldown_until.get(label, 0.0) > self._clock()
+        return self._pool.cooling_down(label)
 
-    def _start_cooldown(self, label: str) -> None:
-        self._cooldown_until[label] = self._clock() + float(
-            self.settings.provider_cooldown_seconds
-        )
+    def _rotated(self, providers: list[Provider]) -> list[Provider]:
+        gemini = [p for p in providers if p.kind == "gemini"]
+        return self._pool.rotated(gemini) + providers[len(gemini) :]
 
     async def generate(
         self,
@@ -161,15 +155,15 @@ class DraftingChain:
         providers = self.providers
         if not providers:
             raise ProvidersExhausted("No drafting provider is configured")
-        reserve_cost = self.settings.token_cost_inr(reserve_in, reserve_out)
-        rid = await self.budget.reserve(
-            endpoint=endpoint, model=self.settings.gemini_model, cost_inr=reserve_cost
-        )
+        has_free = any(p.kind == "gemini" for p in providers)
+        rid: str | None = None
         own = self._http is None
-        http = self._http or httpx.AsyncClient(timeout=60.0)
+        http = self._http or httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS)
         failures: list[str] = []
+        deadline = self._clock() + GEMINI_TIME_BUDGET_SECONDS
+        retried_503 = False
         try:
-            for provider in providers:
+            for provider in self._rotated(providers):
                 if self.cooling_down(provider.label):
                     failures.append(f"{provider.label}:cooldown")
                     logger.info(
@@ -178,10 +172,27 @@ class DraftingChain:
                         endpoint,
                     )
                     continue
+                if provider.kind == "gemini" and self._clock() >= deadline:
+                    failures.append(f"{provider.label}:time_budget")
+                    continue
+                if provider.kind == "tristack":
+                    # Only the paid provider holds budget; free Gemini keys never count.
+                    try:
+                        rid = await self.budget.reserve(
+                            endpoint=endpoint,
+                            model=provider.model,
+                            cost_inr=self.settings.token_cost_inr(reserve_in, reserve_out),
+                        )
+                    except BudgetExceeded:
+                        if not has_free:
+                            raise
+                        failures.append(f"{provider.label}:budget")
+                        continue
                 result: GeminiResult | None = None
                 fail: _ProviderFailure | None = None
                 # A 503 is transient overload ("high demand"), not quota: retry the same
-                # provider once after a short pause before moving down the chain.
+                # provider once after a short pause before moving down the chain. Only one such
+                # retry per request, so many overloaded keys cannot stack up pauses.
                 for attempt in (1, 2):
                     try:
                         if provider.kind == "gemini":
@@ -193,6 +204,9 @@ class DraftingChain:
                                 max_output_tokens=max_output_tokens,
                                 temperature=temperature,
                                 response_schema=response_schema,
+                                timeout=max(
+                                    1.0, min(REQUEST_TIMEOUT_SECONDS, deadline - self._clock())
+                                ),
                             )
                         else:
                             result = await self._call_tristack(
@@ -207,7 +221,8 @@ class DraftingChain:
                         break
                     except _ProviderFailure as exc:
                         fail = exc
-                        if exc.reason == "http_503" and attempt == 1:
+                        if exc.reason == "http_503" and attempt == 1 and not retried_503:
+                            retried_503 = True
                             logger.info(
                                 "Drafting provider transient 503 provider=%s endpoint=%s; retrying once",
                                 provider.label,
@@ -220,7 +235,10 @@ class DraftingChain:
                     reason = fail.reason if fail else "unknown"
                     failures.append(f"{provider.label}:{reason}")
                     if fail is not None and fail.cooldown:
-                        self._start_cooldown(provider.label)
+                        self._pool.start(provider.label, fail.cooldown)
+                    if rid is not None:
+                        await self.budget.release(rid)
+                        rid = None
                     logger.warning(
                         "Drafting provider failed provider=%s reason=%s cooldown=%s endpoint=%s; trying next",
                         provider.label,
@@ -229,12 +247,15 @@ class DraftingChain:
                         endpoint,
                     )
                     continue
-                cost = result.cost_inr
+                if rid is None:  # free call: a zero-cost row keeps token counts visible
+                    rid = await self.budget.reserve(
+                        endpoint=endpoint, model=provider.model, cost_inr=0.0
+                    )
                 await self.budget.settle(
                     rid,
                     input_tokens=result.input_tokens,
                     output_tokens=result.output_tokens,
-                    cost_inr=cost,
+                    cost_inr=result.cost_inr,
                 )
                 logger.info(
                     "Draft served provider=%s endpoint=%s input_tokens=%d output_tokens=%d",
@@ -245,10 +266,9 @@ class DraftingChain:
                 )
                 return result
             raise ProvidersExhausted("All drafting providers failed: " + ", ".join(failures))
-        except BudgetExceeded:
-            raise
         except Exception:
-            await self.budget.release(rid)
+            if rid is not None:
+                await self.budget.release(rid)  # no-op once settled
             raise
         finally:
             if own:
@@ -264,6 +284,7 @@ class DraftingChain:
         max_output_tokens: int,
         temperature: float,
         response_schema: dict | None,
+        timeout: float,
     ) -> GeminiResult:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -278,8 +299,10 @@ class DraftingChain:
             "contents": [{"role": "user", "parts": [{"text": user}]}],
             "generationConfig": gen,
         }
-        resp = await self._post(http, url, {"x-goog-api-key": provider.key}, payload, provider)
-        body = resp.json()
+        resp = await self._post(
+            http, url, {"x-goog-api-key": provider.key}, payload, provider, timeout=timeout
+        )
+        body = _json_body(resp)
         text = _first_text(body)
         usage = body.get("usageMetadata") or {}
         inp = int(usage.get("promptTokenCount") or 0)
@@ -288,7 +311,7 @@ class DraftingChain:
             text=text,
             input_tokens=inp,
             output_tokens=out,
-            cost_inr=self.settings.token_cost_inr(inp, out),
+            cost_inr=0.0,  # free-tier key
             raw=body,
             provider=provider.label,
         )
@@ -317,7 +340,7 @@ class DraftingChain:
             payload,
             provider,
         )
-        body = resp.json()
+        body = _json_body(resp)
         usage = body.get("usage") or {}
         inp = int(usage.get("input_tokens") or 0)
         out = int(usage.get("output_tokens") or 0)
@@ -339,9 +362,11 @@ class DraftingChain:
         headers: dict[str, str],
         payload: dict[str, Any],
         provider: Provider,
+        *,
+        timeout: float = REQUEST_TIMEOUT_SECONDS,
     ) -> httpx.Response:
         try:
-            resp = await http.post(url, headers=headers, json=payload)
+            resp = await http.post(url, headers=headers, json=payload, timeout=timeout)
         except httpx.HTTPError as exc:
             logger.warning(
                 "Drafting provider network error provider=%s %s: %s",
@@ -349,22 +374,33 @@ class DraftingChain:
                 type(exc).__name__,
                 safe_error_detail(exc, provider.key),
             )
-            raise _ProviderFailure("network", cooldown=False) from exc
+            raise _ProviderFailure("network") from exc
         if resp.status_code < 400:
             return resp
-        text = resp.text or ""
-        quota = resp.status_code == 429 or _quota_text(text)
         logger.warning(
             "Drafting provider HTTP %d provider=%s",
             resp.status_code,
             provider.label,
         )
-        # Any upstream error moves on to the next provider; quota errors also cool down.
-        raise _ProviderFailure(f"http_{resp.status_code}", cooldown=quota)
+        # Any upstream error moves on to the next provider; quota and key errors also cool down.
+        cooldown = failure_cooldown(
+            resp.status_code, resp.text or "", self.settings.provider_cooldown_seconds
+        )
+        raise _ProviderFailure(f"http_{resp.status_code}", cooldown=cooldown)
+
+
+def _json_body(resp: httpx.Response) -> dict[str, Any]:
+    try:
+        body = resp.json()
+    except ValueError as exc:  # includes json.JSONDecodeError
+        raise _ProviderFailure("bad_json") from exc
+    if not isinstance(body, dict):
+        raise _ProviderFailure("bad_json")
+    return body
 
 
 class _ProviderFailure(Exception):
-    def __init__(self, reason: str, *, cooldown: bool) -> None:
+    def __init__(self, reason: str, *, cooldown: float = 0.0) -> None:
         super().__init__(reason)
         self.reason = reason
         self.cooldown = cooldown

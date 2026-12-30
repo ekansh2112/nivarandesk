@@ -56,10 +56,18 @@ def verify_citations(
     proposed: list[dict],
     draft_body: str,
     case_date_iso: str | None = None,
+    gate_facts: str = "",
 ) -> VerificationResult:
     by_id = {c.id: c for c in retrieved}
-    allowed_circulars = {c.circular_no.lower() for c in retrieved}
-    allowed_sections = {(c.section_ref or "").lower() for c in retrieved if c.section_ref}
+    # Everything a mention may be grounded in, each normalised the same way as the mention.
+    support = [
+        _normalise_ref(text)
+        for c in retrieved
+        for text in (c.circular_no, c.section_ref or "", c.title, c.content)
+        if text
+    ]
+    if gate_facts:
+        support.append(_normalise_ref(gate_facts))
 
     citations: list[Citation] = []
     stripped: list[str] = []
@@ -104,18 +112,24 @@ def verify_citations(
             if key.rstrip(".,);/") not in allowed_urls:
                 unverified_mentions.append(mention)
             continue
-        ok = any(
-            key in circ or circ in key or key in sec or sec in key
-            for circ in allowed_circulars
-            for sec in allowed_sections | {""}
-        ) or any(key in (c.content.lower() + " " + c.circular_no.lower()) for c in retrieved)
-        if not ok:
+        # Bounded match: "Clause 9" is not supported by "Clause 99".
+        bounded = re.compile(r"(?<!\w)" + re.escape(_normalise_ref(mention)) + r"(?!\w)")
+        if not any(bounded.search(text) for text in support):
             unverified_mentions.append(mention)
 
     cleaned_draft = draft_body
     if unverified_mentions:
-        for m in unverified_mentions:
-            cleaned_draft = cleaned_draft.replace(m, "")
+        for m in sorted(unverified_mentions, key=len, reverse=True):
+            found = re.escape(m) + r"(?![\w(])"
+            if re.match(r"(?:clause|para)", m, re.IGNORECASE):
+                cleaned_draft = re.sub(
+                    r"(?:\bthe\s+)?(?<!\w)" + found,
+                    "the applicable provision",
+                    cleaned_draft,
+                    flags=re.IGNORECASE,
+                )
+            else:
+                cleaned_draft = re.sub(r"(?<!\w)" + found, "", cleaned_draft)
         stripped.extend(unverified_mentions)
 
     # Drop LLM-invented URLs; replace with verified ones if a circular is named.
@@ -158,6 +172,27 @@ def verify_citations(
 
 def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
+
+
+_REF_ITEM = r"\d+[a-z]?(?![a-z])(?:\([^)\s]+\))*"
+_REF_LIST_RE = re.compile(
+    rf"\b(clause|para|form)s?\s+({_REF_ITEM}(?:\s*(?:,|/|&|\band\b)\s*{_REF_ITEM})+)"
+)
+
+
+def _normalise_ref(text: str) -> str:
+    """Spelling-insensitive form of references: "Form-19", "Paragraph 3", "RB-IOS, 2026",
+    and lists such as "Clauses 15, 16 and 17" (expanded to one reference per number)."""
+    low = _normalise(text).replace("’", "'")
+    low = re.sub(r"\bparagraph", "para", low)
+    low = re.sub(r"\brb-ios[,\s-]*", "rb-ios ", low)
+    low = re.sub(r"\bform[\s-]*(?=\d)", "form ", low)
+    low = re.sub(r"(?<=scheme),(?=\s*1952)|(?<=act),(?=\s*2005)", "", low)
+
+    def expand(m: re.Match[str]) -> str:
+        return " ".join(f"{m.group(1)} {n}" for n in re.findall(_REF_ITEM, m.group(2)))
+
+    return _REF_LIST_RE.sub(expand, low)
 
 
 def _extract_mentions(draft: str) -> list[str]:

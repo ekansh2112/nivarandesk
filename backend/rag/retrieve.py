@@ -88,6 +88,7 @@ vec AS (
          row_number() OVER (ORDER BY embedding <=> (SELECT qvec FROM params)) AS rank
     FROM filtered
    WHERE embedding IS NOT NULL
+     AND (SELECT qvec FROM params) IS NOT NULL
    ORDER BY embedding <=> (SELECT qvec FROM params)
    LIMIT 30
 ),
@@ -236,9 +237,10 @@ class PostgresCorpus:
         case_date: date,
         k: int = 15,
     ) -> list[RetrievedChunk]:
-        if embedding is None:
-            embedding = [0.0] * 768
-        vec_literal = "[" + ",".join(f"{x:.8f}" for x in embedding) + "]"
+        # No embedding (not configured or outage): the vector CTE is filtered out, lexical only.
+        vec_literal = None
+        if embedding is not None:
+            vec_literal = "[" + ",".join(f"{x:.8f}" for x in embedding) + "]"
         async with self.pool.acquire() as conn:
             async with conn.transaction():
                 try:

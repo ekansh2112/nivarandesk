@@ -19,6 +19,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from backend.api.deps import client_ip
 from backend.privacy.redactor import redact
 
 logger = logging.getLogger(__name__)
@@ -153,13 +154,6 @@ def daily_ip_hash(ip: str | None, salt: str, *, now: datetime | None = None) -> 
         return None
     day = (now or datetime.now(UTC)).strftime("%Y-%m-%d")
     return hashlib.sha256(f"{salt}:analytics:{day}:{ip.strip()}".encode()).hexdigest()[:32]
-
-
-def client_ip(request: Any) -> str | None:
-    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    if not ip and request.client:
-        ip = request.client.host or ""
-    return ip or None
 
 
 class AnalyticsStore:
